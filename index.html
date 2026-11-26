@@ -244,7 +244,9 @@ let DADOS=null,demo=true;
 const F={periodo:0,redec:'',status:'',oc:'',mun:null,mapa:'indice',pontos:true,vtr:true};
 /* link vindo do app: #fonte=<url>&cod=<código> liga o painel sem digitar nada */
 (()=>{try{const q=new URLSearchParams(location.hash.slice(1)),u=q.get('fonte'),c=q.get('cod');if(u&&c){ls.set('mob-fonte',{url:u,cod:c});history.replaceState(null,'',location.pathname+location.search)}}catch(_){}})();
-let CFG=ls.get('mob-fonte',{url:'',cod:''});
+/* Fonte padrão: quem abre o endereço já vê os dados (código PAINEL, só leitura). */
+const FONTE_PADRAO={url:'https://script.google.com/macros/s/AKfycbxox6MSPYiMC3fGKv_7HWF0bZO-G1hkg7CRP10dSKO282K13sKuA8HY8LL3hgKt5-Hq/exec',cod:'EGUE9XWF'};
+let CFG=ls.get('mob-fonte',{url:'',cod:''});if(!CFG.url||!CFG.cod)CFG=Object.assign({},FONTE_PADRAO);
 
 /* ---------- dados de demonstração (fictícios) ---------- */
 function demoDados(){
