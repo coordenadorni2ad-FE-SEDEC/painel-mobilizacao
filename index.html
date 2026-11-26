@@ -171,6 +171,7 @@ td.num{text-align:right;font-variant-numeric:tabular-nums}
   <button class="botao-limpar" id="f-limpar">Limpar filtros</button>
 </section>
 <main>
+  <p class="aviso" id="aviso-pub" hidden><b>Visão pública.</b> Nomes das equipes e boletins completos ficam ocultos. Para ver tudo, conecte com o código ADMIN em <a href="#" data-ir="fonte">Fonte de dados</a>.</p>
   <p class="aviso" id="aviso-demo" hidden><b>Dados de demonstração.</b> O painel ainda não está ligado à planilha das mobilizações; os números abaixo são fictícios. Configure em <a href="#" data-ir="fonte">Fonte de dados</a>.</p>
   <section class="painel-aba" data-aba="geral">
     <div class="kpis" id="kpis"></div>
@@ -246,7 +247,7 @@ const F={periodo:0,redec:'',status:'',oc:'',mun:null,mapa:'indice',pontos:true,v
 (()=>{try{const q=new URLSearchParams(location.hash.slice(1)),u=q.get('fonte'),c=q.get('cod');if(u&&c){ls.set('mob-fonte',{url:u,cod:c});history.replaceState(null,'',location.pathname+location.search)}}catch(_){}})();
 /* Fonte padrão: quem abre o endereço já vê os dados (código PAINEL, só leitura). */
 const FONTE_PADRAO={url:'https://script.google.com/macros/s/AKfycbxox6MSPYiMC3fGKv_7HWF0bZO-G1hkg7CRP10dSKO282K13sKuA8HY8LL3hgKt5-Hq/exec',cod:'EGUE9XWF'};
-let CFG=ls.get('mob-fonte',{url:'',cod:''});if(!CFG.url||!CFG.cod)CFG=Object.assign({},FONTE_PADRAO);
+let CFG=ls.get('mob-fonte',{url:'',cod:''}),PUBLICO=false;if(!CFG.url||!CFG.cod){CFG=Object.assign({},FONTE_PADRAO);PUBLICO=true}
 
 /* ---------- dados de demonstração (fictícios) ---------- */
 function demoDados(){
@@ -282,7 +283,7 @@ async function carregar(){
   try{
     const r=await fetch(CFG.url+(CFG.url.includes('?')?'&':'?')+'t='+encodeURIComponent(CFG.cod));
     const j=await r.json();if(!j.ok)throw new Error(j.erro||'resposta inválida');
-    DADOS=j;demo=false;st.dataset.estado='ok';st.textContent='Atualizado às '+new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
+    if(PUBLICO)(j.missoes||[]).forEach(m=>{m.equipe='restrito';m.operador='';m.boletim=''});DADOS=j;demo=false;st.dataset.estado='ok';st.textContent='Atualizado às '+new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
   }catch(e){
     st.dataset.estado='erro';st.textContent='Falha ao buscar dados';$('cf-msg').textContent='Não foi possível ler a planilha: '+(e.message||e)+'. Mostrando os últimos dados disponíveis.';
     if(!DADOS){DADOS=demoDados();demo=true}
@@ -406,7 +407,7 @@ const stChip=s=>s==='Atendida'?'<span class="chip chip--ok">Atendida</span>':'<s
 function barras(el,lin,acento){const mx=Math.max(1,...lin.map(l=>l[1]));$(el).innerHTML=lin.length?lin.map(([r,v])=>`<div class="barra"><span>${esc(r)}</span><div class="barra__trilho"><span class="${acento?'ac':''}" style="width:${(v/mx*100).toFixed(1)}%"></span></div><span class="barra__v">${fmt(v)}</span></div>`).join(''):'<div class="vazio">Sem dados no recorte.</div>'}
 function desenhar(){
   if(!DADOS||!GEO)return;
-  $('aviso-demo').hidden=!demo;
+  $('aviso-demo').hidden=!demo;$('aviso-pub').hidden=demo||!PUBLICO;
   $('rodape-fonte').textContent=demo?'Fonte: dados de demonstração (fictícios)':'Fonte: planilha das mobilizações (app de campo das REDECs)';
   const R=filtrados(),A=agregar(R,DADOS.linha_tempo||[]);
   let {ms,us,os}=R;
@@ -468,9 +469,9 @@ $('f-oc').onchange=e=>{F.oc=e.target.value;desenhar()};
 $('c-pontos').onchange=e=>{F.pontos=e.target.checked;desenhar()};
 $('c-vtr').onchange=e=>{F.vtr=e.target.checked;desenhar()};
 $('f-limpar').onclick=()=>{Object.assign(F,{periodo:0,redec:'',status:'',oc:'',mun:null});$('f-redec').value=$('f-status').value=$('f-oc').value='';document.querySelectorAll('#f-periodo button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.p==='0'));mapa?.fitBounds(limites,{padding:[8,8]});desenhar()};
-$('cf-url').value=CFG.url;$('cf-cod').value=CFG.cod;
-$('cf-salvar').onclick=()=>{CFG={url:$('cf-url').value.trim(),cod:$('cf-cod').value.trim()};ls.set('mob-fonte',CFG);$('cf-msg').textContent=CFG.url?'Conectando…':'Informe o endereço e o código.';carregar().then(()=>{if(!demo)$('cf-msg').textContent='Conectado. Os dados se atualizam a cada 5 minutos.'})};
-$('cf-demo').onclick=()=>{CFG={url:'',cod:''};ls.set('mob-fonte',CFG);$('cf-url').value=$('cf-cod').value='';$('cf-msg').textContent='Usando dados de demonstração.';carregar()};
+if(!PUBLICO){$('cf-url').value=CFG.url;$('cf-cod').value=CFG.cod}
+$('cf-salvar').onclick=()=>{CFG={url:$('cf-url').value.trim(),cod:$('cf-cod').value.trim()};PUBLICO=!CFG.url||!CFG.cod;ls.set('mob-fonte',PUBLICO?{url:'',cod:''}:CFG);if(PUBLICO)CFG=Object.assign({},FONTE_PADRAO);$('cf-msg').textContent=CFG.url?'Conectando…':'Informe o endereço e o código.';carregar().then(()=>{if(!demo)$('cf-msg').textContent='Conectado. Os dados se atualizam a cada 5 minutos.'})};
+$('cf-demo').onclick=()=>{CFG={url:'',cod:''};PUBLICO=false;ls.set('mob-fonte',CFG);$('cf-url').value=$('cf-cod').value='';$('cf-msg').textContent='Usando dados de demonstração.';carregar()};
 $('b-atualizar').onclick=()=>carregar();
 function temaEfetivo(){const t=document.documentElement.dataset.theme;document.documentElement.dataset.temaEfetivo=(t?t==='dark':matchMedia('(prefers-color-scheme: dark)').matches)?'escuro':'claro'}
 $('b-tema').onclick=()=>{const novo=document.documentElement.dataset.temaEfetivo==='escuro'?'light':'dark';document.documentElement.dataset.theme=novo;try{localStorage.setItem('painel-tema',novo)}catch(e){}temaEfetivo();desenhar()};
