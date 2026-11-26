@@ -242,6 +242,8 @@ const MUN_REDEC={};for(const k in REDECS)for(const m of REDECS[k][1])MUN_REDEC[n
 let GEO=null,ID_POR_NOME={},NOME_POR_ID={},CENTRO={};
 let DADOS=null,demo=true;
 const F={periodo:0,redec:'',status:'',oc:'',mun:null,mapa:'indice',pontos:true,vtr:true};
+/* link vindo do app: #fonte=<url>&cod=<código> liga o painel sem digitar nada */
+(()=>{try{const q=new URLSearchParams(location.hash.slice(1)),u=q.get('fonte'),c=q.get('cod');if(u&&c){ls.set('mob-fonte',{url:u,cod:c});history.replaceState(null,'',location.pathname+location.search)}}catch(_){}})();
 let CFG=ls.get('mob-fonte',{url:'',cod:''});
 
 /* ---------- dados de demonstração (fictícios) ---------- */
