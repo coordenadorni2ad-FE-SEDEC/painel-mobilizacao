@@ -39,6 +39,10 @@ button,input,select{font:inherit;color:inherit}
 .topo h1{font-size:clamp(16px,2vw,20px);letter-spacing:-.01em}
 .topo p{margin:2px 0 0;font-size:12.5px;color:#b9c3d3}
 .botao-ir{display:inline-flex;align-items:center;gap:7px;background:var(--acento);color:#fff;text-decoration:none;font-weight:600;font-size:13.5px;border-radius:999px;padding:7px 14px;min-height:36px}.botao-ir:hover{filter:brightness(1.08)}
+.selo{border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.08);color:#fff;border-radius:999px;padding:6px 12px;font-size:12.5px;cursor:pointer;min-height:32px;white-space:nowrap}.selo:hover{background:rgba(255,255,255,.16)}
+.acesso{border:0;border-radius:14px;padding:18px;width:min(360px,92vw);background:var(--superficie);color:var(--texto);box-shadow:0 18px 48px rgba(0,0,0,.35)}.acesso::backdrop{background:rgba(0,0,0,.45)}
+.acesso h2{font-size:17px;margin:0 0 6px}.acesso p{font-size:13px;color:var(--texto-2);margin:0 0 10px}.acesso input{width:100%;border:1px solid var(--borda);background:var(--superficie-2);color:var(--texto);border-radius:8px;padding:10px;font-size:16px;letter-spacing:.08em;text-transform:uppercase}
+.acesso .linha{display:flex;gap:8px;justify-content:flex-end;margin-top:12px;flex-wrap:wrap}.acesso .erro{color:#ef4444;font-size:13px;min-height:18px;margin-top:6px}
 .topo__acoes{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .topo__status{font-size:12.5px;background:rgba(255,255,255,.08);border-radius:999px;padding:6px 12px;white-space:nowrap}
 .topo__status::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:8px;background:#9aa3b2;vertical-align:1px}
@@ -156,10 +160,18 @@ td.num{text-align:right;font-variant-numeric:tabular-nums}
   <div class="topo__acoes">
     <a class="botao-ir" href="https://coordenadorni2ad-fe-sedec.github.io/mobilizacao/" title="Abrir o Boletim de Campo, para enviar boletins"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M4 3h16a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H9l-5 4v-4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zm3 5v2h10V8zm0 4v2h7v-2z"/></svg>Boletim de Campo</a>
     <div class="topo__status" id="status" role="status">Carregando…</div>
+    <button type="button" class="selo" id="b-acesso" hidden></button>
     <button type="button" class="botao-atualizar" id="b-atualizar" title="Buscar os dados mais recentes"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M17.65 6.35A7.96 7.96 0 0 0 12 4a8 8 0 1 0 7.73 10h-2.08A6 6 0 1 1 12 6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></svg><span>Atualizar</span></button>
     <button type="button" class="botao-atualizar botao-tema" id="b-tema" aria-label="Alternar modo claro/escuro"><svg class="icone-lua" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg><svg class="icone-sol" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="12" cy="12" r="4.5" fill="currentColor"/><g stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/></g></svg></button>
   </div>
 </header>
+<dialog class="acesso" id="dlg-acesso"><form method="dialog" id="f-acesso">
+  <h2 id="ac-tit">Entrar</h2>
+  <p id="ac-txt">Integrantes do sistema veem tudo: nomes das equipes e boletins completos. Use o código de acesso da sua REDEC.</p>
+  <input id="ac-cod" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Código de acesso" aria-label="Código de acesso">
+  <div class="erro" id="ac-erro" role="alert"></div>
+  <div class="linha"><button type="button" class="botao" id="ac-sair" hidden>Sair</button><button type="button" class="botao" id="ac-cancelar">Cancelar</button><button type="submit" class="botao botao--pri" id="ac-entrar">Entrar</button></div>
+</form></dialog>
 <nav class="abas" role="tablist" aria-label="Seções">
   <button role="tab" data-aba="geral" aria-selected="true">Visão geral</button>
   <button role="tab" data-aba="equipes">Equipes, missões e informes</button>
@@ -176,7 +188,6 @@ td.num{text-align:right;font-variant-numeric:tabular-nums}
   <button class="botao-limpar" id="f-limpar">Limpar filtros</button>
 </section>
 <main>
-  <p class="aviso" id="aviso-pub" hidden><b>Visão pública.</b> Nomes das equipes e boletins completos ficam ocultos. Para ver tudo, conecte com o código ADMIN em <a href="#" data-ir="fonte">Fonte de dados</a>.</p>
   <p class="aviso" id="aviso-demo" hidden><b>Dados de demonstração.</b> O painel ainda não está ligado à planilha das mobilizações; os números abaixo são fictícios. Configure em <a href="#" data-ir="fonte">Fonte de dados</a>.</p>
   <section class="painel-aba" data-aba="geral">
     <div class="kpis" id="kpis"></div>
@@ -252,7 +263,7 @@ const F={periodo:0,redec:'',status:'',oc:'',mun:null,mapa:'indice',pontos:true,v
 (()=>{try{const q=new URLSearchParams(location.hash.slice(1)),u=q.get('fonte'),c=q.get('cod');if(u&&c){ls.set('mob-fonte',{url:u,cod:c});history.replaceState(null,'',location.pathname+location.search)}}catch(_){}})();
 /* Fonte padrão: quem abre o endereço já vê os dados (código PAINEL, só leitura). */
 const FONTE_PADRAO={url:'https://script.google.com/macros/s/AKfycbxox6MSPYiMC3fGKv_7HWF0bZO-G1hkg7CRP10dSKO282K13sKuA8HY8LL3hgKt5-Hq/exec',cod:'EGUE9XWF'};
-let CFG=ls.get('mob-fonte',{url:'',cod:''}),PUBLICO=false;if(!CFG.url||!CFG.cod){CFG=Object.assign({},FONTE_PADRAO);PUBLICO=true}
+let PERFIL=null,CFG=ls.get('mob-fonte',{url:'',cod:''}),PUBLICO=false;if(!CFG.url||!CFG.cod){CFG=Object.assign({},FONTE_PADRAO);PUBLICO=true}
 
 /* ---------- dados de demonstração (fictícios) ---------- */
 function demoDados(){
@@ -294,7 +305,7 @@ async function carregar(){
       if(PUBLICO||!FONTE_PADRAO.url)throw e;
       $('cf-msg').textContent='O código guardado neste aparelho não funcionou ('+(e.message||e)+'). Mostrando a visão pública.';
       CFG=Object.assign({},FONTE_PADRAO);PUBLICO=true;ls.set('mob-fonte',{url:'',cod:''});j=await ler(CFG)}
-    if(PUBLICO)(j.missoes||[]).forEach(m=>{m.equipe='restrito';m.operador='';m.boletim=''});DADOS=j;demo=false;st.dataset.estado='ok';st.textContent='Atualizado às '+new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
+    PERFIL=j.perfil?{perfil:j.perfil,redec:j.redec}:null;if(PUBLICO||j.perfil==='PAINEL')(j.missoes||[]).forEach(m=>{m.equipe='restrito';m.operador='';m.boletim=''});DADOS=j;demo=false;st.dataset.estado='ok';st.textContent='Atualizado às '+new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
   }catch(e){
     st.dataset.estado='erro';st.textContent='Sem conexão com a planilha';$('cf-msg').textContent='Não foi possível ler a planilha: '+(e.message||e)+'. Tente Atualizar em instantes.';
     if(!DADOS){DADOS={ok:true,missoes:[],municipios:[],ocorrencias:[],linha_tempo:[]};demo=false}
@@ -418,7 +429,7 @@ const stChip=s=>s==='Atendida'?'<span class="chip chip--ok">Atendida</span>':'<s
 function barras(el,lin,acento){const mx=Math.max(1,...lin.map(l=>l[1]));$(el).innerHTML=lin.length?lin.map(([r,v])=>`<div class="barra"><span>${esc(r)}</span><div class="barra__trilho"><span class="${acento?'ac':''}" style="width:${(v/mx*100).toFixed(1)}%"></span></div><span class="barra__v">${fmt(v)}</span></div>`).join(''):'<div class="vazio">Sem dados no recorte.</div>'}
 function desenhar(){
   if(!DADOS||!GEO)return;
-  $('aviso-demo').hidden=!demo;$('aviso-pub').hidden=demo||!PUBLICO;
+  $('aviso-demo').hidden=!demo;selo();
   $('rodape-fonte').textContent=demo?'Fonte: dados de demonstração (fictícios)':'Fonte: planilha das mobilizações (app de campo das REDECs)';
   const R=filtrados(),A=agregar(R,DADOS.linha_tempo||[]);
   let {ms,us,os}=R;
@@ -500,6 +511,21 @@ temaEfetivo();
   await carregar();
   setInterval(()=>{if(!demo)carregar()},5*60*1000);
 })();
+
+/* ---------- acesso: selo no topo e entrar com o código ---------- */
+function selo(){const b=$('b-acesso');if(demo||!FONTE_PADRAO.url){b.hidden=true;return}b.hidden=false;
+  b.textContent=PUBLICO||PERFIL?.perfil==='PAINEL'?'🔒 Visão pública · Entrar':'🔓 '+(PERFIL?(PERFIL.perfil==='ADMIN'?'ADMIN':'REDEC '+PERFIL.redec):'Conectado')}
+$('b-acesso').onclick=()=>{const dentro=!PUBLICO&&PERFIL?.perfil!=='PAINEL';$('ac-tit').textContent=dentro?'Conectado':'Entrar';
+  $('ac-txt').textContent=dentro?'Este aparelho está conectado'+(PERFIL?' como '+(PERFIL.perfil==='ADMIN'?'ADMIN':'REDEC '+PERFIL.redec):'')+'. Para trocar, digite outro código.':'Integrantes do sistema veem tudo: nomes das equipes e boletins completos. Use o código de acesso da sua REDEC.';
+  $('ac-sair').hidden=!dentro;$('ac-erro').textContent='';$('ac-cod').value='';$('dlg-acesso').showModal();$('ac-cod').focus()};
+$('ac-cancelar').onclick=()=>$('dlg-acesso').close();
+$('ac-sair').onclick=()=>{ls.set('mob-fonte',{url:'',cod:''});CFG=Object.assign({},FONTE_PADRAO);PUBLICO=true;PERFIL=null;$('dlg-acesso').close();carregar()};
+$('f-acesso').onsubmit=async e=>{e.preventDefault();const cod=$('ac-cod').value.trim().toUpperCase();if(!cod){$('ac-erro').textContent='Digite o código.';return}
+  $('ac-entrar').disabled=true;$('ac-erro').textContent='Verificando…';
+  try{const r=await fetch(FONTE_PADRAO.url+'?t='+encodeURIComponent(cod)+'&_='+Date.now(),{cache:'no-store'});const j=await r.json();if(!j.ok)throw new Error(j.erro||'código inválido');
+    CFG={url:FONTE_PADRAO.url,cod};ls.set('mob-fonte',CFG);PUBLICO=false;$('dlg-acesso').close();carregar()}
+  catch(err){$('ac-erro').textContent=/c[oó]digo/i.test(err.message||'')?'Código não reconhecido. Confira com a sua REDEC.':'Não foi possível verificar agora. Tente de novo.'}
+  $('ac-entrar').disabled=false};
 }
 </script>
 </body>
