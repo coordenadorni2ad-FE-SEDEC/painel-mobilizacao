@@ -55,6 +55,7 @@ button,input,select{font:inherit;color:inherit}
 .abas button[aria-selected="true"]{color:var(--texto);border-bottom-color:var(--acento)}
 .filtros{position:sticky;top:0;z-index:900;display:flex;flex-wrap:wrap;align-items:end;gap:10px 14px;padding:12px clamp(16px,3vw,32px);background:color-mix(in srgb,var(--fundo) 92%,transparent);backdrop-filter:blur(6px);border-bottom:1px solid var(--borda)}
 .filtros>label,.filtros>.filtro{display:grid;gap:3px;font-size:11.5px;font-weight:500;color:var(--texto-2);text-transform:uppercase;letter-spacing:.04em}
+.filtros input[type=date],.filtros input[type=time]{text-transform:none;letter-spacing:0;font:inherit;font-size:13.5px;color:var(--texto);background:var(--superficie);border:1px solid var(--borda);border-radius:7px;padding:5px 8px;min-height:34px}.filtros input[type=time]{width:112px}
 .filtros select{text-transform:none;letter-spacing:0;font-size:13.5px;color:var(--texto);background:var(--superficie);border:1px solid var(--borda);border-radius:7px;padding:6px 9px;max-width:230px;min-height:34px}
 .periodo,.alternador{display:inline-flex;background:var(--superficie);border:1px solid var(--borda);border-radius:8px;padding:2px;flex-wrap:wrap}
 .periodo button,.alternador button{flex:none;border:0;background:none;padding:5px 10px;border-radius:6px;cursor:pointer;font-size:13px;color:var(--texto-2);min-height:30px}
@@ -183,8 +184,13 @@ td.num{text-align:right;font-variant-numeric:tabular-nums}
   <button role="tab" data-aba="fonte">Fonte de dados</button>
 </nav>
 <section class="filtros" aria-label="Filtros">
-  <div class="filtro">Período<div class="periodo" id="f-periodo"><button data-p="1">Hoje</button><button data-p="3">3 dias</button><button data-p="7">7 dias</button><button data-p="30">30 dias</button><button data-p="0" aria-pressed="true">Tudo</button></div></div>
+  <div class="filtro">Período<div class="periodo" id="f-periodo"><button data-p="1">Hoje</button><button data-p="7" aria-pressed="true">7 dias</button><button data-p="30">30 dias</button><button data-p="ano">Ano</button><button data-p="0">Tudo</button></div></div>
+  <label>De <input type="date" id="f-de"></label>
+  <label>Até <input type="date" id="f-ate"></label>
+  <label>Das <input type="time" id="f-das" title="Hora inicial (vale com a data De)"></label>
+  <label>Às <input type="time" id="f-as" title="Hora final (vale com a data Até)"></label>
   <label>REDEC <select id="f-redec"></select></label>
+  <label>Município <select id="f-munsel"></select></label>
   <label>Missões <select id="f-status"><option value="">Todas</option><option value="Ativa">Somente ativas</option></select></label>
   <label>Ocorrências <select id="f-oc"><option value="">Todas</option><option value="Pendente">Em aberto</option></select></label>
   <span id="f-mun"></span>
@@ -266,7 +272,7 @@ const ls={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}
 const MUN_REDEC={};for(const k in REDECS)for(const m of REDECS[k][1])MUN_REDEC[norm(m)]=+k;
 let GEO=null,ID_POR_NOME={},NOME_POR_ID={},CENTRO={};
 let DADOS=null,demo=true;
-const F={periodo:0,redec:'',status:'',oc:'',mun:null,mapa:'indice',pontos:true,vtr:true};
+const F={periodo:7,de:'',ate:'',das:'',as:'',redec:'',status:'',oc:'',mun:null,mapa:'indice',pontos:true,vtr:true};
 /* link vindo do app: #fonte=<url>&cod=<código> liga o painel sem digitar nada */
 (()=>{try{const q=new URLSearchParams(location.hash.slice(1)),u=q.get('fonte'),c=q.get('cod');if(u&&c){ls.set('mob-fonte',{url:u,cod:c});history.replaceState(null,'',location.pathname+location.search)}}catch(_){}})();
 /* Fonte padrão: quem abre o endereço já vê os dados (código PAINEL, só leitura). */
@@ -322,9 +328,22 @@ async function carregar(){
 }
 
 /* ---------- filtros e agregação ---------- */
+/* período: atalhos preenchem De/Até; as horas valem junto com as datas */
+function isoLocal(x){return x.getFullYear()+'-'+pad(x.getMonth()+1)+'-'+pad(x.getDate())}
+function periodo(p){const hoje=new Date(),d=new Date();
+  if(p==='0'){F.de=F.ate=''}
+  else if(p==='ano'){F.de=hoje.getFullYear()+'-01-01';F.ate=isoLocal(hoje)}
+  else{d.setDate(d.getDate()-(+p-1));F.de=isoLocal(d);F.ate=isoLocal(hoje)}
+  $('f-de').value=F.de;$('f-ate').value=F.ate;
+  document.querySelectorAll('#f-periodo button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.p===p))}
+function opcoesMun(){const s=$('f-munsel'),ms=F.redec?(REDECS[F.redec]?.[1]||[]):Object.values(REDECS).flatMap(r=>r[1]);
+  const chave=F.redec+'|'+ms.length;if(s.dataset.k!==chave){s.dataset.k=chave;
+    s.innerHTML='<option value="">Todos</option>'+[...ms].sort((a,b)=>a.localeCompare(b,'pt-BR')).map(n=>{const id=ID_POR_NOME[norm(n)];return id?`<option value="${esc(id)}">${esc(n)}</option>`:''}).join('')}
+  s.value=F.mun||''}
 function filtrados(){
-  const D=DADOS,lim=F.periodo?(()=>{const x=new Date();x.setDate(x.getDate()-(F.periodo-1));return x.getFullYear()+'-'+pad(x.getMonth()+1)+'-'+pad(x.getDate())})():'';
-  const ms=D.missoes.filter(m=>(!lim||dataISO(m.data)>=lim)&&(!F.redec||+m.redec===+F.redec)&&(!F.status||m.status===F.status));
+  const D=DADOS,ini=F.de?F.de+' '+(F.das||'00:00'):'',fim=F.ate?F.ate+' '+(F.as||'23:59'):'';
+  const quandoM=m=>dataISO(m.data)+' '+(hora(m.hora_atualizacao)||'00:00');
+  const ms=D.missoes.filter(m=>(!ini||quandoM(m)>=ini)&&(!fim||quandoM(m)<=fim)&&(!F.redec||+m.redec===+F.redec)&&(!F.status||m.status===F.status));
   const ids=new Set(ms.map(m=>String(m.missao_id)));
   const porM=Object.fromEntries(ms.map(m=>[String(m.missao_id),m]));
   const us=D.municipios.filter(u=>ids.has(String(u.missao_id))).map(u=>({...u,_id:ID_POR_NOME[norm(u.municipio)],_m:porM[String(u.missao_id)]}));
@@ -442,7 +461,7 @@ function desenhar(){
   const R=filtrados(),A=agregar(R,DADOS.linha_tempo||[]);
   let {ms,us,os}=R;
   const sel=F.mun;
-  $('f-mun').innerHTML=sel?`<span class="sel-mun">${esc(NOME_POR_ID[sel])}<button aria-label="Remover filtro de município" id="f-mun-x">×</button></span>`:'';
+  $('f-mun').innerHTML='';opcoesMun();
   const osSel=sel?os.filter(o=>o._id===sel):os, msSel=sel?ms.filter(m=>us.some(u=>u._id===sel&&String(u.missao_id)===String(m.missao_id))):ms;
   // KPIs
   const lista=Object.values(A).filter(a=>!sel||a===A[sel]);
@@ -486,19 +505,22 @@ function irAba(a){document.querySelectorAll('.abas button').forEach(b=>b.setAttr
 document.querySelector('.abas').addEventListener('click',e=>{const b=e.target.closest('button');if(b)irAba(b.dataset.aba)});
 document.addEventListener('click',e=>{const t=e.target;
   if(t.closest('[data-ir]')){e.preventDefault();irAba(t.closest('[data-ir]').dataset.ir)}
-  const p=t.closest('#f-periodo button');if(p){F.periodo=+p.dataset.p;document.querySelectorAll('#f-periodo button').forEach(b=>b.setAttribute('aria-pressed',b===p));desenhar()}
+  const p=t.closest('#f-periodo button');if(p){periodo(p.dataset.p);desenhar()}
   const m=t.closest('#alt-mapa button');if(m){F.mapa=m.dataset.m;document.querySelectorAll('#alt-mapa button').forEach(b=>b.setAttribute('aria-pressed',b===m));desenhar()}
   if(t.id==='f-mun-x'){F.mun=null;desenhar()}
   const li=t.closest('#rank li[data-mun]');if(li){F.mun=F.mun===li.dataset.mun?null:li.dataset.mun;desenhar();if(F.mun){const l=[];camada.eachLayer(x=>{if(x.feature.properties.id===F.mun)l.push(x)});if(l[0])mapa.fitBounds(l[0].getBounds(),{maxZoom:11,padding:[20,20]})}}
 });
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('#rank li[data-mun]'))e.target.click()});
 $('f-redec').innerHTML='<option value="">Todas</option>'+Object.keys(REDECS).map(k=>`<option value="${k}">${k} – ${REDECS[k][0]}</option>`).join('');
-$('f-redec').onchange=e=>{F.redec=e.target.value;desenhar()};
+$('f-redec').onchange=e=>{F.redec=e.target.value;if(F.mun&&F.redec&&String(MUN_REDEC[norm(NOME_POR_ID[F.mun])])!==String(F.redec))F.mun=null;desenhar()};
+$('f-munsel').onchange=e=>{F.mun=e.target.value||null;desenhar();if(F.mun&&camada){const l=[];camada.eachLayer(x=>{if(x.feature.properties.id===F.mun)l.push(x)});if(l[0])mapa.fitBounds(l[0].getBounds(),{maxZoom:10,padding:[20,20]})}};
+for(const [k,id] of [['de','f-de'],['ate','f-ate'],['das','f-das'],['as','f-as']])$(id).onchange=e=>{F[k]=e.target.value;if(k==='de'||k==='ate')document.querySelectorAll('#f-periodo button').forEach(b=>b.setAttribute('aria-pressed','false'));desenhar()};
+periodo('7');
 $('f-status').onchange=e=>{F.status=e.target.value;desenhar()};
 $('f-oc').onchange=e=>{F.oc=e.target.value;desenhar()};
 $('c-pontos').onchange=e=>{F.pontos=e.target.checked;desenhar()};
 $('c-vtr').onchange=e=>{F.vtr=e.target.checked;desenhar()};
-$('f-limpar').onclick=()=>{Object.assign(F,{periodo:0,redec:'',status:'',oc:'',mun:null});$('f-redec').value=$('f-status').value=$('f-oc').value='';document.querySelectorAll('#f-periodo button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.p==='0'));mapa?.fitBounds(limites,{padding:[8,8]});desenhar()};
+$('f-limpar').onclick=()=>{Object.assign(F,{redec:'',status:'',oc:'',mun:null,das:'',as:''});$('f-redec').value=$('f-status').value=$('f-oc').value=$('f-das').value=$('f-as').value='';periodo('7');mapa?.fitBounds(limites,{padding:[8,8]});desenhar()};
 if(!PUBLICO){$('cf-url').value=CFG.url;$('cf-cod').value=CFG.cod}
 $('cf-salvar').onclick=()=>{CFG={url:$('cf-url').value.trim(),cod:$('cf-cod').value.trim()};PUBLICO=!CFG.url||!CFG.cod;ls.set('mob-fonte',PUBLICO?{url:'',cod:''}:CFG);if(PUBLICO)CFG=Object.assign({},FONTE_PADRAO);$('cf-msg').textContent=CFG.url?'Conectando…':'Informe o endereço e o código.';carregar().then(()=>{if(!demo)$('cf-msg').textContent='Conectado. Os dados se atualizam a cada 5 minutos.'})};
 $('cf-demo').onclick=()=>{CFG={url:'',cod:''};PUBLICO=false;ls.set('mob-fonte',CFG);$('cf-url').value=$('cf-cod').value='';$('cf-msg').textContent='Usando dados de demonstração.';carregar()};
