@@ -78,7 +78,19 @@ main{padding:18px clamp(16px,3vw,32px) 32px}
 .dica,.nota{color:var(--texto-3);font-size:12.5px}.nota{margin:0 0 12px}
 .kpis{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
 .kpi{background:var(--superficie);border:1px solid var(--borda);border-radius:var(--raio);padding:14px 16px;box-shadow:var(--sombra);border-top:3px solid var(--marca-2)}
-.kpi--destaque{border-top-color:var(--acento)}.kpi--critico{border-top-color:var(--critico)}
+.kpi--destaque{border-top-color:var(--acento)}
+.kpi--link{display:block;width:100%;text-align:left;font:inherit;color:inherit;cursor:pointer;transition:border-color .15s,box-shadow .15s}
+.kpi--link:hover{border-color:var(--acento);box-shadow:0 4px 14px rgba(16,24,40,.12)}.kpi--link:focus-visible{outline:2px solid var(--acento);outline-offset:2px}
+.kpi__ver{margin-top:8px;font-size:13px;font-weight:600;color:var(--acento)}
+.al-ctrl{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}
+.al-ctrl .chips{display:flex;flex-wrap:wrap;gap:6px}
+.al-ctrl .chips button{border:1px solid var(--borda);background:var(--superficie);border-radius:8px;padding:6px 12px;cursor:pointer;min-height:34px;font-weight:500}
+.al-ctrl .chips button[aria-pressed=true]{background:var(--acento);border-color:var(--acento);color:#fff}
+.al-ctrl input{flex:1 1 220px;max-width:380px;border:1px solid var(--borda);background:var(--superficie);border-radius:8px;padding:7px 10px;min-height:36px}
+.al-ctrl .grow{flex:1}
+.msg-link{cursor:pointer;color:var(--texto);border:0;background:none;padding:0;text-align:left;font:inherit}.msg-link:hover{color:var(--acento);text-decoration:underline}
+.dlg-msg{border:0;border-radius:14px;padding:18px;width:min(640px,94vw);background:var(--superficie);color:var(--texto);box-shadow:0 18px 48px rgba(0,0,0,.35)}.dlg-msg::backdrop{background:rgba(0,0,0,.45)}
+.dlg-msg pre{white-space:pre-wrap;font:13px/1.5 var(--fonte);background:var(--superficie-2);border-radius:8px;padding:12px;max-height:60vh;overflow:auto}.kpi--critico{border-top-color:var(--critico)}
 .kpi__rotulo{font-size:11.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--texto-2);font-weight:500}
 .kpi__valor{font-size:28px;font-weight:600;letter-spacing:-.02em;margin-top:4px;font-variant-numeric:tabular-nums}
 .kpi__sub{font-size:12px;color:var(--texto-3);margin-top:2px}
@@ -265,7 +277,9 @@ td.num{text-align:right;font-variant-numeric:tabular-nums}
   </section>
   <section class="painel-aba" data-aba="monit" hidden>
     <p class="nota" style="margin:0">Dados lançados no Boletim de Campo pelo CEMADEN-RJ, CGREE, CESTAD e FE-SEDEC, e alertas e alarmes da planilha da FE-SEDEC, no período e nos filtros escolhidos. Toque no nome de um município para abrir a ficha dele.</p>
-    <article class="cartao"><header class="cartao__cab"><h2>🚨 Alertas e alarmes</h2><span class="dica" id="m-alertas-nota">planilha da FE-SEDEC · SMS (IDAP), sirenes e Cell Broadcast</span></header><div id="m-alertas"></div></article>
+    <article class="cartao" id="m-alertas-card"><header class="cartao__cab"><h2>🚨 Mensagens de alerta e sirenes</h2><span class="dica" id="m-alertas-nota">planilha da FE-SEDEC · clique numa mensagem para ler o texto completo</span></header>
+      <div class="al-ctrl"><div class="chips" id="al-tipos"></div><input id="al-busca" type="search" placeholder="Buscar nesta tabela…" aria-label="Buscar nas mensagens"><span class="grow"></span><span class="dica" id="al-n"></span><button type="button" class="botao" id="al-csv">Exportar CSV</button></div>
+      <div id="m-alertas"></div></article>
     <div class="grade grade--monit">
       <article class="cartao"><header class="cartao__cab"><h2>🌊 Rios</h2><span class="dica">CEMADEN-RJ · última leitura de cada rio</span></header><div id="m-rios"></div></article>
       <article class="cartao"><header class="cartao__cab"><h2>🌧️ Chuva, vento, temperatura e umidade</h2><span class="dica">CEMADEN-RJ · extremos no período</span></header><div id="m-tempo"></div></article>
@@ -297,6 +311,7 @@ td.num{text-align:right;font-variant-numeric:tabular-nums}
     </article>
   </section>
 </main>
+<dialog class="dlg-msg" id="dlg-msg"><h2 id="dm-tit" style="font-size:16px;margin:0 0 4px"></h2><p class="dica" id="dm-sub" style="margin:0 0 8px"></p><pre id="dm-txt"></pre><div style="text-align:right;margin-top:10px"><button type="button" class="botao botao--pri" onclick="this.closest('dialog').close()">Fechar</button></div></dialog>
 <div id="relatorio"></div>
 <footer class="rodape"><p class="rodape__lema">FE-SEDEC: Inteligência que orienta. Apoio que fortalece. Ação que protege.</p><span id="rodape-fonte"></span><span>Matriz ICR e municípios por REDEC: PLANCON SEDEC-RJ Chuvas Intensas 2026/2027 · Malha municipal IBGE</span></footer>
 <script src="leaflet.js"></script>
@@ -582,8 +597,7 @@ function linhasMonit(R){
 }
 function desenharMonit(R){
   const X=linhasMonit(R);
-  $('m-alertas').innerHTML=tabela(['Data','Tipo','Municípios','Mensagem'],X.alertas.slice(0,200),(DADOS.alertas||[]).some(x=>x&&x.erro)?'Não foi possível ler a planilha de alertas da FE-SEDEC ('+esc((DADOS.alertas.find(x=>x.erro)||{}).erro)+').':'Nenhum alerta ou alarme no recorte.');
-  $('m-alertas-nota').textContent=`planilha da FE-SEDEC · ${X.al.length} no recorte${X.al.length>200?' (mostrando os 200 mais recentes)':''}`;
+  ALV=X.al;desenharAlertas();
   $('m-rios').innerHTML=tabela(['Município','Rio','Nível (m)','Cota alerta','Cota transb.','Situação','Leitura'],X.rios,'Sem leituras de rio no recorte.');
   $('m-tempo').innerHTML=tabela(['Município','Chuva máx. (mm/h)','24 h máx. (mm)','Rajada máx. (km/h)','Temp. máx. (°C)','Umid. mín. (%)'],X.tempo,'Sem dados de chuva, vento ou temperatura no recorte.');
   $('m-energia').innerHTML=tabela(['Município','Agora','Pico','Atualizado','Observação'],X.energia,'Sem dados de energia no recorte.');
@@ -591,6 +605,27 @@ function desenharMonit(R){
   $('m-resp').innerHTML=tabela(['Município','Tipo','Situação','O que','Qtde.','Órgão','Quando'],X.resp,'Nenhum deslocamento ou ajuda humanitária no recorte.');
   $('m-imp').innerHTML=tabela(['Município','Matéria ou postagem','Fonte','Quando'],X.imp,'Nenhum link de imprensa no recorte.');
 }
+/* ---------- mensagens de alerta e sirenes: filtro por tipo, busca, texto completo e CSV ---------- */
+let ALV=[],ALF=[];const AL={tipo:'',busca:''};
+const TIPO_CURTO={'SMS (IDAP)':'IDAP','Cell Broadcast':'Cell Broadcast','Sirenes':'Sirenes'};
+const qtdSirenes=x=>{if(x.tipo!=='Sirenes')return null;const t=x.msg||'';let n=0;for(const m of t.matchAll(/(\d+)\s*(?:sirenes?|esta[cç](?:ão|ões|oes))/gi))n+=+m[1];return n||null};
+const resumoAl=x=>({'SMS (IDAP)':'Alerta via IDAP','Cell Broadcast':'Cell Broadcast','Sirenes':/alarme|evacua/i.test(x.msg||x.titulo||'')?'Toque de alarme':'Toque de aviso de chuva'}[x.tipo]||x.tipo)+': '+(x.muns.length>3?x.muns.slice(0,3).join(', ')+' e mais '+(x.muns.length-3):x.muns.join(', '))+(x.regional?' (alerta regional)':'');
+function desenharAlertas(){
+  const n=t=>ALV.filter(x=>!t||x.tipo===t).length;
+  $('al-tipos').innerHTML=[['SMS (IDAP)','IDAP'],['Cell Broadcast','Cell Broadcast'],['Sirenes','Sirenes'],['','Todas']].map(([t,r])=>`<button type="button" data-al-tipo="${t}" aria-pressed="${AL.tipo===t}">${r} (${n(t)})</button>`).join('');
+  const b=norm(AL.busca);ALF=ALV.filter(x=>(!AL.tipo||x.tipo===AL.tipo)&&(!b||norm([x.tipo,x.muns.join(' '),x.msg||'',x.sms||'',x.titulo||''].join(' ')).includes(b)));
+  $('al-n').textContent=ALF.length+' registro(s)';
+  const erro=(DADOS.alertas||[]).find(x=>x&&x.erro);
+  const lin=ALF.slice(0,300).map((x,i)=>{const q=qtdSirenes(x),pri=(x.msg||x.sms||x.titulo||'').split('\n').map(l=>l.trim()).filter(Boolean);
+    return[esc(locStr(x._t).split(' ').map((p,j)=>j?p:p.split('-').reverse().join('/')).join(' ')),`<span class="chip ${x.grau===3?'chip--critico':x.grau===2?'chip--atencao':'chip--neutro'}">${esc(TIPO_CURTO[x.tipo]||x.tipo)}</span>`,x.muns.length>6?x.muns.length+' municípios':x.muns.map(m=>munBtn(m,ID_POR_NOME[norm(m)])).join(', '),q===null?'—':fmt(q),esc(resumoAl(x)),`<button type="button" class="msg-link" data-al-i="${i}">${esc(pri.slice(0,2).join(' · ').slice(0,140))}${(pri.join(' ').length>140||pri.length>2)?'…':''}</button>`]});
+  $('m-alertas').innerHTML=tabela(['Data','Tipo','Municípios','Sirenes','Resumo','Mensagem (clique para abrir)'],lin,erro?'Não foi possível ler a planilha de alertas da FE-SEDEC ('+esc(erro.erro)+').':'Nenhuma mensagem no recorte'+(AL.tipo||AL.busca?' com esse filtro':'')+'.');
+  $('m-alertas-nota').textContent=`planilha da FE-SEDEC · ${ALV.length} no recorte${ALF.length>300?' · mostrando as 300 mais recentes':''} · clique numa mensagem para ler o texto completo`;
+}
+function abrirMsg(i){const x=ALF[+i];if(!x)return;$('dm-tit').textContent=(TIPO_CURTO[x.tipo]||x.tipo)+' · '+dmhm(x._t);$('dm-sub').textContent=resumoAl(x);$('dm-txt').textContent=x.msg||[x.titulo,x.sms,x.vig?'Vigência: '+x.vig:''].filter(Boolean).join('\n\n');$('dlg-msg').showModal()}
+function csvAlertas(){const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
+  const L=[['Data','Tipo','Municípios','Sirenes','Resumo','Mensagem'].map(q).join(';'),...ALF.map(x=>[locStr(x._t),TIPO_CURTO[x.tipo]||x.tipo,x.muns.join(', '),qtdSirenes(x)??'',resumoAl(x),x.msg||x.sms||x.titulo||''].map(q).join(';'))];
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+L.join('\r\n')],{type:'text/csv;charset=utf-8'}));a.download='alertas-'+(F.de||'inicio')+'-a-'+(F.ate||'hoje')+'.csv';document.body.appendChild(a);a.click();a.remove()}
+
 /* ---------- relatório para PDF (imprimir › salvar como PDF) ---------- */
 function mapaSVG(A){
   if(!GEO)return'';let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;const kx=Math.cos(-22.3*Math.PI/180);
@@ -670,7 +705,14 @@ function pintarMapa(A,{ms,os}){
 }
 
 /* ---------- blocos ---------- */
-const kpi=(r,v,s,c='')=>`<div class="kpi ${c}"><div class="kpi__rotulo">${r}</div><div class="kpi__valor">${v}</div><div class="kpi__sub">${s}</div></div>`;
+// cada cartão leva à tabela que explica o número
+const KPI_IR={'Missões ativas':['equipes','Ver equipes e missões'],'Municípios afetados':['municipios','Ver municípios'],'Desabrigados':['municipios','Ver por município'],'Desalojados':['municipios','Ver por município'],'Óbitos':['municipios','Ver por município'],
+  'Grau ICR (G3 · G2 · G1)':['icr','Ver Matriz ICR'],'Indicador de NR (escala)':['icr','Ver indicador'],'Ocorrências em aberto':['oc-aberto','Ver ocorrências em aberto'],'Alertas e alarmes':['alertas','Ver mensagens'],'Rios em alerta':['rios','Ver rios'],'Sem energia (pico)':['energia','Ver energia']};
+const kpi=(r,v,s,c='')=>{const ir=KPI_IR[r];return ir?`<button type="button" class="kpi kpi--link ${c}" data-kpi="${ir[0]}"><div class="kpi__rotulo">${r}</div><div class="kpi__valor">${v}</div><div class="kpi__sub">${s}</div><div class="kpi__ver">${ir[1]} →</div></button>`:`<div class="kpi ${c}"><div class="kpi__rotulo">${r}</div><div class="kpi__valor">${v}</div><div class="kpi__sub">${s}</div></div>`};
+function irKpi(k){
+  const alvo={equipes:['equipes','equipes'],municipios:['ocorrencias','t-mun'],icr:['indice','nr-box'],'oc-aberto':['ocorrencias','t-oc'],alertas:['monit','m-alertas-card'],rios:['monit','m-rios'],energia:['monit','m-energia']}[k];if(!alvo)return;
+  if(k==='oc-aberto'){F.oc='Pendente';$('f-oc').value='Pendente';desenhar()}
+  irAba(alvo[0]);setTimeout(()=>{const el=$(alvo[1]);(el.closest('.cartao')||el).scrollIntoView({behavior:'smooth',block:'start'})},60)}
 function seChip(se){if(!se)return'<span class="chip chip--neutro">não informado</span>';if(/n[ií]vel\s*(ii|2)\b/i.test(se))return'<span class="chip chip--critico">SE Nível II</span>';if(/n[ií]vel/i.test(se))return'<span class="chip chip--atencao">SE Nível I</span>';if(/avalia/i.test(se))return'<span class="chip chip--atencao">Em avaliação</span>';return`<span class="chip chip--neutro">${esc(se)}</span>`}
 const gravChip=g=>g==='Alta'?'<span class="chip chip--critico">Alta</span>':g==='Média'?'<span class="chip chip--atencao">Média</span>':g?`<span class="chip chip--neutro">${esc(g)}</span>`:'<span class="chip chip--neutro">—</span>';
 const stChip=s=>s==='Atendida'?'<span class="chip chip--ok">Atendida</span>':'<span class="chip chip--critico" title="Não atendida no momento do boletim">Em aberto</span>';
@@ -691,7 +733,7 @@ function desenhar(){
   const pend=osSel.filter(o=>o._aberto),pendA=pend.filter(o=>o.gravidade==='Alta').length;
   const ativas=msSel.filter(m=>m.status==='Ativa'),infs=msSel.filter(m=>m.tipo==='Informe');
   $('kpis').innerHTML=kpi('Missões ativas',fmt(ativas.length),`${fmt(msSel.length-infs.length)} no período · ${fmt(infs.length)} informe(s) de município`,'kpi--destaque')+kpi('Municípios afetados',fmt(lista.length),`em ${new Set(lista.map(a=>a.redec)).size} REDEC(s)`)+kpi('Desabrigados',fmt(soma('desabrigados')),'último boletim de cada município')+kpi('Desalojados',fmt(soma('desalojados')),'último boletim de cada município')+kpi('Óbitos',fmt(soma('obitos')),'informados em campo',soma('obitos')?'kpi--critico':'')+kpi('Grau ICR (G3 · G2 · G1)',[3,2,1].map(g=>lista.filter(a=>a.icr.grau===g).length).join(' · '),`${fmt(lista.filter(a=>a.icr.seG3).length)} com SE/ECP informada`,lista.some(a=>a.icr.grau===3)?'kpi--critico':'kpi--destaque')+(()=>{const n=indicadorNR(Object.values(A));return kpi('Indicador de NR (escala)',n.nr?'NR '+n.nr:'—',n.nr?NR_NOME[n.nr]+' · só um dos indicadores':'abaixo dos indicadores de NR 2')})()+kpi('Ocorrências em aberto',fmt(pend.length),`${fmt(pendA)} de maior impacto · conforme o último boletim`,pendA?'kpi--critico':'')
-    +kpi('Alertas e alarmes',fmt(alSel.length),alSel.length?['SMS (IDAP)','Sirenes','Cell Broadcast'].map(t=>[t,alSel.filter(x=>x.tipo===t).length]).filter(x=>x[1]).map(x=>x[1]+' '+(x[0]==='SMS (IDAP)'?'SMS':x[0]==='Sirenes'?'sirene(s)':'cell broadcast')).join(' · '):'FE-SEDEC · nenhum no recorte',alSel.some(x=>x.grau===3)?'kpi--critico':alSel.length?'kpi--destaque':'')
+    +kpi('Alertas e alarmes',fmt(alSel.length),alSel.length?['SMS (IDAP)','Sirenes','Cell Broadcast'].map(t=>[t,alSel.filter(x=>x.tipo===t).length]).filter(x=>x[1]).map(x=>x[1]+' '+(x[0]==='SMS (IDAP)'?'SMS':x[0]==='Sirenes'?'acionamento(s) de sirene'+(()=>{const n=alSel.filter(y=>y.tipo==='Sirenes').reduce((q,y)=>q+(qtdSirenes(y)||0),0);return n?' ('+n+' sirenes/estações)':''})():'cell broadcast')).join(' · '):'FE-SEDEC · nenhum no recorte',alSel.some(x=>x.grau===3)?'kpi--critico':alSel.length?'kpi--destaque':'')
     +(()=>{const rr=resumoL(lsSel),ult=Object.values(rr.rios).map(s=>s[s.length-1]),emA=ult.filter(l=>{const e=l.extra||{},v=vnum(l.valor),ca=vnum(e.cota_alerta);return v!==null&&ca!==null&&v>=ca}).length,emT=ult.filter(l=>{const e=l.extra||{},v=vnum(l.valor),ct=vnum(e.cota_transb);return v!==null&&ct!==null&&v>=ct}).length;
       const porM={};rr.energia.forEach(l=>{const v=vnum(l.valor)||0;porM[l._id]=Math.max(porM[l._id]||0,v)});const sem=Object.values(porM).reduce((s2,v)=>s2+v,0);
       return kpi('Rios em alerta',ult.length?fmt(emA)+' de '+fmt(ult.length):'—',ult.length?(emT?emT+' na cota de transbordamento':'nenhum na cota de transbordamento')+' · CEMADEN-RJ':'sem leituras do CEMADEN-RJ',emT?'kpi--critico':emA?'kpi--destaque':'')
@@ -739,6 +781,10 @@ document.addEventListener('click',e=>{const t=e.target;
   const p=t.closest('#f-periodo button');if(p){periodo(p.dataset.p);desenhar();recarregarSe()}
   const m=t.closest('#alt-mapa button');if(m){F.mapa=m.dataset.m;document.querySelectorAll('#alt-mapa button').forEach(b=>b.setAttribute('aria-pressed',b===m));desenhar()}
   if(t.id==='f-mun-x'||t.closest('[data-a=fechar-ficha]')){F.mun=null;desenhar()}
+  const kb=t.closest('[data-kpi]');if(kb)irKpi(kb.dataset.kpi);
+  const at=t.closest('[data-al-tipo]');if(at){AL.tipo=at.dataset.alTipo;desenharAlertas()}
+  const mi=t.closest('[data-al-i]');if(mi)abrirMsg(mi.dataset.alI);
+  if(t.closest('#al-csv'))csvAlertas();
   const ml=t.closest('[data-ir-mun]');if(ml){F.mun=ml.dataset.irMun;irAba('geral');desenhar();setTimeout(()=>$('ficha').scrollIntoView({behavior:'smooth'}),50)}
   const li=t.closest('#rank li[data-mun]');if(li){F.mun=F.mun===li.dataset.mun?null:li.dataset.mun;desenhar();if(F.mun&&innerWidth<980)setTimeout(()=>$('ficha').scrollIntoView({behavior:'smooth'}),50);if(F.mun){const l=[];camada.eachLayer(x=>{if(x.feature.properties.id===F.mun)l.push(x)});if(l[0])mapa.fitBounds(l[0].getBounds(),{maxZoom:11,padding:[20,20]})}}
 });
@@ -758,6 +804,7 @@ if(!PUBLICO){$('cf-url').value=CFG.url;$('cf-cod').value=CFG.cod}
 $('cf-salvar').onclick=()=>{CFG={url:$('cf-url').value.trim(),cod:$('cf-cod').value.trim()};PUBLICO=!CFG.url||!CFG.cod;ls.set('mob-fonte',PUBLICO?{url:'',cod:''}:CFG);if(PUBLICO)CFG=Object.assign({},FONTE_PADRAO);$('cf-msg').textContent=CFG.url?'Conectando…':'Informe o endereço e o código.';carregar().then(()=>{if(!demo)$('cf-msg').textContent='Conectado. Os dados se atualizam a cada 5 minutos.'})};
 $('b-atualizar').onclick=()=>carregar();
 $('b-rel').onclick=()=>relatorio();
+$('al-busca').oninput=e=>{AL.busca=e.target.value;desenharAlertas()};
 function temaEfetivo(){const t=document.documentElement.dataset.theme;document.documentElement.dataset.temaEfetivo=(t?t==='dark':matchMedia('(prefers-color-scheme: dark)').matches)?'escuro':'claro'}
 $('b-tema').onclick=()=>{const novo=document.documentElement.dataset.temaEfetivo==='escuro'?'light':'dark';document.documentElement.dataset.theme=novo;try{localStorage.setItem('painel-tema',novo)}catch(e){}temaEfetivo();desenhar()};
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change',()=>{temaEfetivo();desenhar()});
