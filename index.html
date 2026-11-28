@@ -79,9 +79,9 @@ main{padding:18px clamp(16px,3vw,32px) 32px}
 .kpis{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
 .kpi{background:var(--superficie);border:1px solid var(--borda);border-radius:var(--raio);padding:14px 16px;box-shadow:var(--sombra);border-top:3px solid var(--marca-2)}
 .kpi--destaque{border-top-color:var(--acento)}
-.kpi--link{display:block;width:100%;text-align:left;font:inherit;color:inherit;cursor:pointer;transition:border-color .15s,box-shadow .15s}
+.kpi--link{display:flex;flex-direction:column;width:100%;text-align:left;font:inherit;color:inherit;cursor:pointer;transition:border-color .15s,box-shadow .15s}
 .kpi--link:hover{border-color:var(--acento);box-shadow:0 4px 14px rgba(16,24,40,.12)}.kpi--link:focus-visible{outline:2px solid var(--acento);outline-offset:2px}
-.kpi__ver{margin-top:8px;font-size:13px;font-weight:600;color:var(--acento)}
+.kpi__ver{margin-top:auto;padding-top:8px;font-size:13px;font-weight:600;color:var(--acento)}
 .al-ctrl{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}
 .al-ctrl .chips{display:flex;flex-wrap:wrap;gap:6px}
 .al-ctrl .chips button{border:1px solid var(--borda);background:var(--superficie);border-radius:8px;padding:6px 12px;cursor:pointer;min-height:34px;font-weight:500}
@@ -616,7 +616,7 @@ function desenharAlertas(){
   const b=norm(AL.busca);ALF=ALV.filter(x=>(!AL.tipo||x.tipo===AL.tipo)&&(!b||norm([x.tipo,x.muns.join(' '),x.msg||'',x.sms||'',x.titulo||''].join(' ')).includes(b)));
   $('al-n').textContent=ALF.length+' registro(s)';
   const erro=(DADOS.alertas||[]).find(x=>x&&x.erro);
-  const lin=ALF.slice(0,300).map((x,i)=>{const q=qtdSirenes(x),pri=(x.msg||x.sms||x.titulo||'').split('\n').map(l=>l.trim()).filter(Boolean);
+  const lin=ALF.slice(0,300).map((x,i)=>{const q=qtdSirenes(x),pri=(x.msg||x.sms||x.titulo||'').split('\n').map(l=>l.replace(/^[\s_*\-–•]+|[_*\s]+$/g,'').trim()).filter(l=>l&&!/^(sedec-?rj|cemaden-?rj|fonte:.*)$/i.test(l));
     return[esc(locStr(x._t).split(' ').map((p,j)=>j?p:p.split('-').reverse().join('/')).join(' ')),`<span class="chip ${x.grau===3?'chip--critico':x.grau===2?'chip--atencao':'chip--neutro'}">${esc(TIPO_CURTO[x.tipo]||x.tipo)}</span>`,x.muns.length>6?x.muns.length+' municípios':x.muns.map(m=>munBtn(m,ID_POR_NOME[norm(m)])).join(', '),q===null?'—':fmt(q),esc(resumoAl(x)),`<button type="button" class="msg-link" data-al-i="${i}">${esc(pri.slice(0,2).join(' · ').slice(0,140))}${(pri.join(' ').length>140||pri.length>2)?'…':''}</button>`]});
   $('m-alertas').innerHTML=tabela(['Data','Tipo','Municípios','Sirenes','Resumo','Mensagem (clique para abrir)'],lin,erro?'Não foi possível ler a planilha de alertas da FE-SEDEC ('+esc(erro.erro)+').':'Nenhuma mensagem no recorte'+(AL.tipo||AL.busca?' com esse filtro':'')+'.');
   $('m-alertas-nota').textContent=`planilha da FE-SEDEC · ${ALV.length} no recorte${ALF.length>300?' · mostrando as 300 mais recentes':''} · clique numa mensagem para ler o texto completo`;
