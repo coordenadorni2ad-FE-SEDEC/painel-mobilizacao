@@ -379,7 +379,7 @@ async function carregar(){
   if(!CFG.url||!CFG.cod){demo=true;DADOS=demoDados();st.dataset.estado='demo';st.textContent='Demonstração';desenhar();return}
   st.dataset.estado='';st.textContent='Atualizando…';
   alDe=F.de||'';
-  const ler=async(c)=>{let ult;for(let i=0;i<2;i++){try{const r=await fetch(c.url+(c.url.includes('?')?'&':'?')+'t='+encodeURIComponent(c.cod)+(alDe?'&de='+alDe:'')+'&_='+Date.now(),{cache:'no-store'});const j=await r.json();if(!j.ok)throw new Error(j.erro||'resposta inválida');return j}catch(e){ult=e;if(/c[oó]digo/i.test(e.message||''))break;await new Promise(r=>setTimeout(r,1500))}}throw ult};
+  const ler=async(c)=>{let ult;for(let i=0;i<2;i++){try{const r=await fetch(c.url+(c.url.includes('?')?'&':'?')+'t='+encodeURIComponent(c.cod)+(alDe?'&de='+alDe:'')+'&leve=1&_='+Date.now(),{cache:'no-store'});const j=await r.json();if(!j.ok)throw new Error(j.erro||'resposta inválida');return j}catch(e){ult=e;if(/c[oó]digo/i.test(e.message||''))break;await new Promise(r=>setTimeout(r,1500))}}throw ult};
   try{
     let j;
     try{j=await ler(CFG)}
@@ -755,7 +755,7 @@ function desenhar(){
   $('equipes').innerHTML=ord.length?ord.map(m=>{const mu=us.filter(u=>String(u.missao_id)===String(m.missao_id)).map(u=>u.municipio+(u.bairro?' – '+u.bairro:'')).join('; ')||m.destino||'—';
     return`<article class="equipe ${m.status==='Ativa'?'':'encerrada'}"><h3>REDEC ${esc(m.redec)} – ${esc(m.redec_nome||REDECS[m.redec]?.[0]||'')} <span class="chip ${m.tipo==='Informe'?'chip--atencao':m.status==='Ativa'?'chip--ok':'chip--neutro'}">${esc(m.tipo==='Informe'?'Informe de município':m.status||'—')}</span></h3>
     <div class="meta">${m.tipo==='Informe'?'📨 Boletim recebido do município':`🚨 ${esc(m.vtr||'—')} · 👥 ${esc(m.equipe||'—')}`}<br>📍 ${esc(mu)}<br>⏰ Atualização ${esc(hora(m.hora_atualizacao)||'—')} · ${esc(dataBR(dataISO(m.data)))}${m.operador?' · enviado por '+esc(m.operador):''}</div>
-    <p class="atual">${esc(m.situacao_atual||(m.tipo==='Informe'?'':'Sem situação atual informada.'))}</p>${m.boletim?`<details><summary>Ver boletim completo</summary><pre>${esc(m.boletim)}</pre></details>`:''}</article>`}).join(''):'<div class="vazio">Nenhuma missão no recorte.</div>';
+    <p class="atual">${esc(m.situacao_atual||(m.tipo==='Informe'?'':'Sem situação atual informada.'))}</p>${(()=>{const bol=m.boletim||(PUBLICO||PERFIL?.perfil==='PAINEL'?'':(DADOS.municipios.find(u=>String(u.missao_id)===String(m.missao_id)&&u.texto_original)||{}).texto_original||'');return bol?`<details><summary>Ver boletim completo</summary><pre>${esc(bol)}</pre></details>`:''})()}</article>`}).join(''):'<div class="vazio">Nenhuma missão no recorte.</div>';
   // tabelas
   const osOrd=osSel.slice().sort((a,b)=>(!a._aberto)-(!b._aberto)||(!a._atual)-(!b._atual)||({Alta:0,'Média':1}[a.gravidade]??2)-({Alta:0,'Média':1}[b.gravidade]??2));
   $('t-oc').innerHTML=osOrd.length?osOrd.map(o=>`<tr><td>${esc(dataBR(dataISO(o.data)))}</td><td>${esc(o.redec)}</td><td>${esc(o.municipio)}</td><td>${esc(o.bairro)}</td><td>${esc(o.tipo||'—')}</td><td>${gravChip(o.gravidade)}</td><td>${o._atual?stChip(o.status):'<span class="chip chip--neutro" title="Há um boletim mais recente deste município; vale a situação dele">boletim anterior</span>'}</td><td>${esc(o.descricao)}</td><td class="coord">${num(o.lat)&&num(o.lon)?`<a href="https://www.google.com/maps?q=${num(o.lat)},${num(o.lon)}" target="_blank" rel="noopener">${num(o.lat).toFixed(5)}, ${num(o.lon).toFixed(5)}</a>`:'—'}</td></tr>`).join(''):'<tr><td colspan="9"><div class="vazio">Nenhuma ocorrência no recorte.</div></td></tr>';
@@ -834,7 +834,7 @@ $('ac-cancelar').onclick=()=>$('dlg-acesso').close();
 $('ac-sair').onclick=()=>{ls.set('mob-fonte',{url:'',cod:''});CFG=Object.assign({},FONTE_PADRAO);PUBLICO=true;PERFIL=null;$('dlg-acesso').close();carregar()};
 $('f-acesso').onsubmit=async e=>{e.preventDefault();const cod=$('ac-cod').value.trim().toUpperCase();if(!cod){$('ac-erro').textContent='Digite o código.';return}
   $('ac-entrar').disabled=true;$('ac-erro').textContent='Verificando…';
-  try{const r=await fetch(FONTE_PADRAO.url+'?t='+encodeURIComponent(cod)+'&_='+Date.now(),{cache:'no-store'});const j=await r.json();if(!j.ok)throw new Error(j.erro||'código inválido');
+  try{const r=await fetch(FONTE_PADRAO.url+'?t='+encodeURIComponent(cod)+'&so=perfil&_='+Date.now(),{cache:'no-store'});const j=await r.json();if(!j.ok)throw new Error(j.erro||'código inválido');
     CFG={url:FONTE_PADRAO.url,cod};ls.set('mob-fonte',CFG);PUBLICO=false;$('dlg-acesso').close();carregar()}
   catch(err){$('ac-erro').textContent=/c[oó]digo/i.test(err.message||'')?'Código não reconhecido pela planilha. Confira o código na aba ACESSO. (Os códigos dos órgãos só passam a valer depois de rodar o setup no Apps Script.)':'Não foi possível verificar agora. Tente de novo.'}
   $('ac-entrar').disabled=false};
