@@ -402,7 +402,11 @@ function filtrados(){
   const porM=Object.fromEntries(ms.map(m=>[String(m.missao_id),m]));
   const us=D.municipios.filter(u=>ids.has(String(u.missao_id))).map(u=>({...u,_id:ID_POR_NOME[norm(u.municipio)],_m:porM[String(u.missao_id)]}));
   let os=D.ocorrencias.filter(o=>ids.has(String(o.missao_id))).map(o=>({...o,_id:ID_POR_NOME[norm(o.municipio)]}));
-  if(F.oc)os=os.filter(o=>o.status===F.oc);
+  // situação das ocorrências: vale o boletim mais recente de cada município (retrato do momento);
+  // ocorrências de boletins anteriores contam para o impacto, mas não como "em aberto"
+  const ultU={};for(const u of us){if(!u._id)continue;if(!ultU[u._id]||chave(u)>chave(ultU[u._id]))ultU[u._id]=u}
+  os.forEach(o=>{const u=ultU[o._id];o._atual=!!u&&(o.mun_id&&u.mun_id?String(o.mun_id)===String(u.mun_id):String(o.missao_id)===String(u.missao_id));o._aberto=o._atual&&o.status!=='Atendida'});
+  if(F.oc)os=os.filter(o=>o._aberto);
   // dados dos órgãos e alertas no mesmo recorte de data, hora e REDEC
   const noP=x=>x&&(!ini||x>=ini)&&(!fim||x<=fim);
   const ls=(D.lancamentos||[]).map(l=>{const d=dt(l.hora)||dt(l.recebido_em);return{...l,_t:d,_s:d?locStr(d):'',_id:ID_POR_NOME[norm(l.municipio)]}}).filter(l=>l._id&&noP(l._s)&&(!F.redec||+MUN_REDEC[norm(l.municipio)]===+F.redec));
@@ -419,7 +423,7 @@ function agregar({us,os,ms,ls,al},LT){
   for(const id in A){const a=A[id],u=a.u||{};
     a.L=a.L||[];a.r=resumoL(a.L);a.al=(al||[]).filter(x=>x._ids.has(id)).sort((x,y)=>y._t-x._t);
     a.afetado=!!a.u||a.oc.length>0||a.r.sisL.length>0||a.r.resp.length>0||a.r.energia.some(l=>(vnum(l.valor)||0)>0);
-    const pend=a.oc.filter(o=>o.status!=='Atendida');
+    const pend=a.oc.filter(o=>o._aberto);
     const nIso=pend.filter(o=>o.tipo==='Isolamento').length,nA=pend.filter(o=>o.gravidade==='Alta'&&o.tipo!=='Isolamento').length,nM=pend.filter(o=>o.gravidade==='Média'&&o.tipo!=='Isolamento').length,nB=pend.length-nIso-nA-nM,nAt=a.oc.length-pend.length;
     const se=String(u.se||''),se2=/n[ií]vel\s*(ii|2)\b/i.test(se),se1=!se2&&/n[ií]vel\s*(i|1)\b/i.test(se);
     a.f={obitos:num(u.obitos),desaparecidos:num(u.desaparecidos),feridos:num(u.feridos),desabrigados:num(u.desabrigados),desalojados:num(u.desalojados),isolamento:nIso,alta:nA,media:nM,baixa:nB,atendida:nAt,se2:se2?1:0,se1:se1?1:0,ajuda:/^sim/i.test(u.ajuda||'')?1:0};
@@ -535,7 +539,7 @@ function fichaHTML(id,A,R,{print=false}={}){
   if(u){const f=a.f;card('📄 Situação informada pela REDEC',esc((u._m?.tipo==='Informe'?'Informe':'Mobilização')+' · '+dataBR(dataISO(u.data))+' '+hora(u._m?.hora_atualizacao)),
     `<div class="nums">${[['Desalojados',f.desalojados],['Desabrigados',f.desabrigados],['Óbitos',f.obitos],['Feridos',f.feridos],['Desaparecidos',f.desaparecidos]].map(([k,v])=>`<div><b>${fmt(v)}</b><span>${k}</span></div>`).join('')}</div>
     <p style="margin:0 0 6px">SE: ${seChip(u.se)} · Ajuda humanitária: <b>${esc(u.ajuda||'não informado')}</b></p>${u._m?.situacao_atual?`<p class="dica" style="margin:0">${esc(u._m.situacao_atual)}</p>`:''}
-    ${a.oc.length?`<ul class="lista-s" style="margin-top:8px">${a.oc.slice(0,8).map(o=>`<li>${stChip(o.status)} ${esc(o.descricao||o.tipo)}</li>`).join('')}</ul>`:''}`)}else vazios.push('boletim de REDEC');
+    ${a.oc.length?`<ul class="lista-s" style="margin-top:8px">${a.oc.filter(o=>o._atual).slice(0,8).map(o=>`<li>${stChip(o.status)} ${esc(o.descricao||o.tipo)}</li>`).join('')}</ul>`:''}`)}else vazios.push('boletim de REDEC');
   const rios=Object.entries(r.rios);
   if(rios.length)rios.forEach(([n,sr])=>{const l=sr[sr.length-1],e=l.extra||{},v=vnum(l.valor),ca=vnum(e.cota_alerta),ct=vnum(e.cota_transb);
     const st=v!==null&&ct!==null&&v>=ct?'<span class="chip chip--critico">na cota de transbordamento</span>':v!==null&&ca!==null&&v>=ca?'<span class="chip chip--atencao">acima da cota de alerta</span>':'<span class="chip chip--ok">abaixo da cota de alerta</span>';
@@ -656,12 +660,12 @@ function pintarMapa(A,{ms,os}){
     l.setStyle({fillColor:F.mapa==='indice'?corG(id):cor(v,cl),weight:sel?2.5:.9,color:sel?css('--texto'):css('--limite-mun')});
     const a=A[id];l.bindTooltip(`<b>${esc(l.feature.properties.name)}</b><br>`+(F.mapa==='indice'?(a?(a.icr.grau?'Grau '+a.icr.grau+' – '+['','moderado','alto','muito alto'][a.icr.grau]+' impacto':a.afetado?'Afetado, sem enquadramento':'Monitorado, sem registro de impacto')+`<br>${a.icr.cont[Math.max(0,a.icr.grau-1)]}/10 critérios`+(a.icr.seG3?' · SE/ECP':''):'Sem registro'):`${fmt(v)} ${rot[1]}`)+(a&&a.u?`<br>${a.pend} ocorrência(s) em aberto no boletim`:'')+(a&&a.al.length?`<br>🚨 ${a.al.length} alerta(s) ou alarme(s)`:''),{sticky:true,className:'dica-mapa'})});
   pontos.clearLayers();vtrs.clearLayers();
-  if(F.pontos)for(const o of os){const la=num(o.lat),lo=num(o.lon);if(!la||!lo)continue;const at=o.status==='Atendida';
+  if(F.pontos)for(const o of os){const la=num(o.lat),lo=num(o.lon);if(!la||!lo)continue;const at=!o._aberto;
     L.circleMarker([la,lo],{radius:at?5:7,color:'#fff',weight:1.5,fillColor:corGrav(o.gravidade),fillOpacity:at?.35:.95}).bindTooltip(`<b>${esc(o.tipo||'Ocorrência')}</b> · ${esc(o.gravidade||'sem gravidade')} · ${esc(o.status)}<br>${esc(o.municipio)}${o.bairro?' – '+esc(o.bairro):''}<br>${esc(o.descricao)}`,{className:'dica-mapa'}).addTo(pontos)}
   if(F.vtr)for(const m of ms){const la=num(m.lat),lo=num(m.lon);if(!la||!lo||m.status==='Encerrada')continue;
     L.marker([la,lo],{icon:L.divIcon({className:'',html:`<span class="vtr">${esc(m.vtr||'VTR')}</span>`,iconSize:[0,0]}),zIndexOffset:1000}).bindTooltip(`<b>REDEC ${esc(m.redec)} · ${esc(m.vtr)}</b><br>${esc(m.equipe)}<br>${esc(m.situacao_atual)}<br><small>Atualização ${esc(hora(m.hora_atualizacao))} · ${esc(dataBR(dataISO(m.data)))}</small>`,{className:'dica-mapa'}).addTo(vtrs)}
   legenda?.remove();legenda=L.control({position:'bottomright'});
-  legenda.onAdd=()=>{const d=L.DomUtil.create('div','legenda-mapa');d.innerHTML=`<b>${rot[0]}</b>`+(F.mapa==='indice'?`<div><i style="background:${css('--seq-0')}"></i>Sem registro</div><div><i style="background:${css('--seq-1')}"></i>Afetado, sem enquadramento</div><div><i style="background:${css('--seq-2')}"></i>Grau 1 – moderado</div><div><i style="background:${css('--seq-4')}"></i>Grau 2 – alto</div><div><i style="background:${css('--seq-6')}"></i>Grau 3 – muito alto</div><small>Matriz ICR · PLANCON Chuvas Intensas 2026/2027</small>`:`<div><i style="background:${css('--seq-0')}"></i>0</div>`)+cl.map((c,i)=>{const ate=c.max===Infinity?maior:c.max;return`<div><i style="background:${corClasse(i,cl.length)}"></i>${c.min===ate?fmt(c.min):fmt(c.min)+'–'+fmt(ate)}</div>`}).join('')+(F.pontos?`<b style="margin-top:6px">Ocorrências</b><div><i class="pt" style="background:${css('--critico')}"></i>Alta</div><div><i class="pt" style="background:${css('--acento')}"></i>Média</div><div><i class="pt" style="background:${css('--atencao')}"></i>Baixa</div><small>esmaecido = atendida</small>`:'');return d};
+  legenda.onAdd=()=>{const d=L.DomUtil.create('div','legenda-mapa');d.innerHTML=`<b>${rot[0]}</b>`+(F.mapa==='indice'?`<div><i style="background:${css('--seq-0')}"></i>Sem registro</div><div><i style="background:${css('--seq-1')}"></i>Afetado, sem enquadramento</div><div><i style="background:${css('--seq-2')}"></i>Grau 1 – moderado</div><div><i style="background:${css('--seq-4')}"></i>Grau 2 – alto</div><div><i style="background:${css('--seq-6')}"></i>Grau 3 – muito alto</div><small>Matriz ICR · PLANCON Chuvas Intensas 2026/2027</small>`:`<div><i style="background:${css('--seq-0')}"></i>0</div>`)+cl.map((c,i)=>{const ate=c.max===Infinity?maior:c.max;return`<div><i style="background:${corClasse(i,cl.length)}"></i>${c.min===ate?fmt(c.min):fmt(c.min)+'–'+fmt(ate)}</div>`}).join('')+(F.pontos?`<b style="margin-top:6px">Ocorrências</b><div><i class="pt" style="background:${css('--critico')}"></i>Alta</div><div><i class="pt" style="background:${css('--acento')}"></i>Média</div><div><i class="pt" style="background:${css('--atencao')}"></i>Baixa</div><small>esmaecido = atendida ou de boletim anterior</small>`:'');return d};
   legenda.addTo(mapa);
 }
 
@@ -684,7 +688,7 @@ function desenhar(){
   const lista=Object.values(A).filter(a=>a.afetado&&(!sel||a===A[sel]));
   const alSel=sel?R.al.filter(x=>x._ids.has(sel)):R.al,lsSel=sel?R.ls.filter(l=>l._id===sel):R.ls;
   const soma=k=>lista.reduce((s,a)=>s+a.f[k],0);
-  const pend=osSel.filter(o=>o.status!=='Atendida'),pendA=pend.filter(o=>o.gravidade==='Alta').length;
+  const pend=osSel.filter(o=>o._aberto),pendA=pend.filter(o=>o.gravidade==='Alta').length;
   const ativas=msSel.filter(m=>m.status==='Ativa'),infs=msSel.filter(m=>m.tipo==='Informe');
   $('kpis').innerHTML=kpi('Missões ativas',fmt(ativas.length),`${fmt(msSel.length-infs.length)} no período · ${fmt(infs.length)} informe(s) de município`,'kpi--destaque')+kpi('Municípios afetados',fmt(lista.length),`em ${new Set(lista.map(a=>a.redec)).size} REDEC(s)`)+kpi('Desabrigados',fmt(soma('desabrigados')),'último boletim de cada município')+kpi('Desalojados',fmt(soma('desalojados')),'último boletim de cada município')+kpi('Óbitos',fmt(soma('obitos')),'informados em campo',soma('obitos')?'kpi--critico':'')+kpi('Grau ICR (G3 · G2 · G1)',[3,2,1].map(g=>lista.filter(a=>a.icr.grau===g).length).join(' · '),`${fmt(lista.filter(a=>a.icr.seG3).length)} com SE/ECP informada`,lista.some(a=>a.icr.grau===3)?'kpi--critico':'kpi--destaque')+(()=>{const n=indicadorNR(Object.values(A));return kpi('Indicador de NR (escala)',n.nr?'NR '+n.nr:'—',n.nr?NR_NOME[n.nr]+' · só um dos indicadores':'abaixo dos indicadores de NR 2')})()+kpi('Ocorrências em aberto',fmt(pend.length),`${fmt(pendA)} de maior impacto · conforme o último boletim`,pendA?'kpi--critico':'')
     +kpi('Alertas e alarmes',fmt(alSel.length),alSel.length?['SMS (IDAP)','Sirenes','Cell Broadcast'].map(t=>[t,alSel.filter(x=>x.tipo===t).length]).filter(x=>x[1]).map(x=>x[1]+' '+(x[0]==='SMS (IDAP)'?'SMS':x[0]==='Sirenes'?'sirene(s)':'cell broadcast')).join(' · '):'FE-SEDEC · nenhum no recorte',alSel.some(x=>x.grau===3)?'kpi--critico':alSel.length?'kpi--destaque':'')
@@ -711,8 +715,8 @@ function desenhar(){
     <div class="meta">${m.tipo==='Informe'?'📨 Boletim recebido do município':`🚨 ${esc(m.vtr||'—')} · 👥 ${esc(m.equipe||'—')}`}<br>📍 ${esc(mu)}<br>⏰ Atualização ${esc(hora(m.hora_atualizacao)||'—')} · ${esc(dataBR(dataISO(m.data)))}${m.operador?' · enviado por '+esc(m.operador):''}</div>
     <p class="atual">${esc(m.situacao_atual||(m.tipo==='Informe'?'':'Sem situação atual informada.'))}</p>${m.boletim?`<details><summary>Ver boletim completo</summary><pre>${esc(m.boletim)}</pre></details>`:''}</article>`}).join(''):'<div class="vazio">Nenhuma missão no recorte.</div>';
   // tabelas
-  const osOrd=osSel.slice().sort((a,b)=>(a.status==='Atendida')-(b.status==='Atendida')||({Alta:0,'Média':1}[a.gravidade]??2)-({Alta:0,'Média':1}[b.gravidade]??2));
-  $('t-oc').innerHTML=osOrd.length?osOrd.map(o=>`<tr><td>${esc(dataBR(dataISO(o.data)))}</td><td>${esc(o.redec)}</td><td>${esc(o.municipio)}</td><td>${esc(o.bairro)}</td><td>${esc(o.tipo||'—')}</td><td>${gravChip(o.gravidade)}</td><td>${stChip(o.status)}</td><td>${esc(o.descricao)}</td><td class="coord">${num(o.lat)&&num(o.lon)?`<a href="https://www.google.com/maps?q=${num(o.lat)},${num(o.lon)}" target="_blank" rel="noopener">${num(o.lat).toFixed(5)}, ${num(o.lon).toFixed(5)}</a>`:'—'}</td></tr>`).join(''):'<tr><td colspan="9"><div class="vazio">Nenhuma ocorrência no recorte.</div></td></tr>';
+  const osOrd=osSel.slice().sort((a,b)=>(!a._aberto)-(!b._aberto)||(!a._atual)-(!b._atual)||({Alta:0,'Média':1}[a.gravidade]??2)-({Alta:0,'Média':1}[b.gravidade]??2));
+  $('t-oc').innerHTML=osOrd.length?osOrd.map(o=>`<tr><td>${esc(dataBR(dataISO(o.data)))}</td><td>${esc(o.redec)}</td><td>${esc(o.municipio)}</td><td>${esc(o.bairro)}</td><td>${esc(o.tipo||'—')}</td><td>${gravChip(o.gravidade)}</td><td>${o._atual?stChip(o.status):'<span class="chip chip--neutro" title="Há um boletim mais recente deste município; vale a situação dele">boletim anterior</span>'}</td><td>${esc(o.descricao)}</td><td class="coord">${num(o.lat)&&num(o.lon)?`<a href="https://www.google.com/maps?q=${num(o.lat)},${num(o.lon)}" target="_blank" rel="noopener">${num(o.lat).toFixed(5)}, ${num(o.lon).toFixed(5)}</a>`:'—'}</td></tr>`).join(''):'<tr><td colspan="9"><div class="vazio">Nenhuma ocorrência no recorte.</div></td></tr>';
   $('t-oc-nota').textContent=`${fmt(osOrd.length)} registro(s) · em aberto e de maior impacto primeiro`;
   desenharICR(sel&&A[sel]?{[sel]:A[sel]}:Object.fromEntries(Object.entries(A).filter(([,a])=>a.afetado||a.icr.grau)));
   $('ficha').innerHTML=sel?fichaHTML(sel,A,R):'';
