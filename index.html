@@ -426,7 +426,8 @@ function filtrados(){
   const noP=x=>x&&(!ini||x>=ini)&&(!fim||x<=fim);
   const ls=(D.lancamentos||[]).map(l=>{const d=dt(l.hora)||dt(l.recebido_em);return{...l,_t:d,_s:d?locStr(d):'',_id:ID_POR_NOME[norm(l.municipio)]}}).filter(l=>l._id&&noP(l._s)&&(!F.redec||+MUN_REDEC[norm(l.municipio)]===+F.redec));
   const al=(D.alertas||[]).filter(x=>x&&x.t&&!x.erro).map(x=>{const d=dt(x.t);return{...x,_t:d,_s:d?locStr(d):'',_ids:new Set((x.muns||[]).map(n=>ID_POR_NOME[norm(n)]).filter(Boolean))}}).filter(x=>noP(x._s)&&(!F.redec||(x.muns||[]).some(n=>MUN_REDEC[norm(n)]===+F.redec)));
-  return{ms,us,os,ls,al};
+  const est=(D.lancamentos||[]).filter(l=>l.tipo==='energia'&&l.extra&&l.extra.estado).map(l=>{const d=dt(l.hora)||dt(l.recebido_em);return{...l,_t:d,_s:d?locStr(d):''}}).filter(l=>noP(l._s));
+  return{ms,us,os,ls,al,est};
 }
 const chave=u=>dataISO(u.data)+' '+hora(u._m?.hora_atualizacao)+' '+String(u.recebido_em||'');
 function agregar({us,os,ms,ls,al},LT){
@@ -520,8 +521,15 @@ function resumoL(L){
   const rios={};L.filter(l=>l.tipo==='rio').forEach(l=>{const e=l.extra||{},n=(e.rio||'Rio')+(e.estacao?' · '+e.estacao:'');(rios[n]||(rios[n]=[])).push(l)});
   const por=t=>L.filter(l=>l.tipo===t);
   const sis={};por('sisgeo').forEach(l=>Object.entries((l.extra||{}).por_tipo||{}).forEach(([k,v])=>{v=+v;if(!isNaN(v)&&v>0)sis[k]=Math.max(sis[k]||0,v)}));
-  return{rios,chuva:por('chuva'),vento:por('vento'),tempo:por('tempo'),energia:por('energia'),sisL:por('sisgeo'),sis,resp:por('resposta'),imp:por('imprensa')};
+  return{rios,chuva:por('chuva'),vento:por('vento'),tempo:por('tempo'),energia:serieEnergia(por('energia')),sisL:por('sisgeo'),sis,resp:por('resposta'),imp:por('imprensa')};
 }
+// várias distribuidoras no mesmo município (ex.: Light e Enel RJ em Duque de Caxias): soma a última leitura de cada uma
+function serieEnergia(L){if(!L.length)return[];const ts=[...new Set(L.map(l=>+l._t))].sort((a,b)=>a-b),ult={};let i=0;const ord=L.slice().sort((a,b)=>a._t-b._t);
+  return ts.map(t=>{while(i<ord.length&&+ord[i]._t<=t){const l=ord[i++];ult[(l.extra||{}).distribuidora||'—']=l}
+    const partes=Object.entries(ult).map(([d,l])=>({d,v:vnum(l.valor)||0,pct:vnum((l.extra||{}).pct),t:l._t}));const ls=Object.values(ult);
+    return{tipo:'energia',_t:new Date(t),_id:ls[0]._id,valor:partes.reduce((s2,p)=>s2+p.v,0),partes,orgao:ls[0].orgao,texto:[...new Set(ls.filter(l=>+l._t===t).map(l=>l.texto).filter(Boolean))].join(' · '),extra:{}}})}
+const partesTxt=g=>(g.partes||[]).filter(p=>p.d!=='—'||g.partes.length>1).map(p=>`${p.d} ${fmt(p.v)}${p.pct!==null?' ('+fmt2(p.pct)+'%)':''}`).join(' · ');
+const pctEnergia=g=>g.partes&&g.partes.length===1?g.partes[0].pct:null;
 /* cotas dos rios: INEA (atenção, alerta, alerta máximo, transbordamento) e SGB (atenção, alerta, inundação, inundação severa) */
 const COTAS=[['cota_atencao','atenção','#b7791f','chip--atencao'],['cota_alerta','alerta','#e8590c','chip--atencao'],['cota_alertamax','alerta máximo','#c2410c','chip--critico'],['cota_transb','transbordamento / inundação','#c0392b','chip--critico'],['cota_severa','inundação severa','#7a2c07','chip--critico']];
 function situacaoRio(l){const e=l.extra||{},v=vnum(l.valor);if(v===null)return null;let x=null;COTAS.forEach(c=>{const ct=vnum(e[c[0]]);if(ct!==null&&v>=ct)x=c});
@@ -572,7 +580,7 @@ function fichaHTML(id,A,R,{print=false}={}){
   if(r.vento.length||r.tempo.length){const vm=r.vento.length?Math.max(...r.vento.map(l=>vnum(l.valor)||0)):null,tm=r.tempo.map(l=>vnum((l.extra||{}).tmax)).filter(v=>v!==null),um=r.tempo.map(l=>vnum((l.extra||{}).umin)).filter(v=>v!==null);
     card('💨 Vento, temperatura e umidade','CEMADEN-RJ',`<div class="nums">${vm!==null?`<div><b>${fmt2(vm)}</b><span>km/h (rajada máx.)</span></div>`:''}${tm.length?`<div><b>${fmt2(Math.max(...tm))}</b><span>°C (máxima)</span></div>`:''}${um.length?`<div><b>${fmt2(Math.min(...um))}</b><span>% umidade mín.</span></div>`:''}</div>${r.vento.length>1?grafico(r.vento,{unid:' km/h',claro:print,h:140}):''}`)}
   if(r.energia.length){const pico=Math.max(...r.energia.map(l=>vnum(l.valor)||0)),ul=r.energia[r.energia.length-1];
-    card('⚡ Energia elétrica','CGREE',`<div class="nums"><div><b>${fmt(vnum(ul.valor))}</b><span>sem energia às ${dmhm(ul._t)}</span></div><div><b>${fmt(pico)}</b><span>pico no período</span></div></div>${r.energia.length>1?grafico(r.energia,{claro:print,cor:'#b7791f',h:140}):''}${ul.texto?`<p class="dica" style="margin:6px 0 0">${esc(ul.texto)}</p>`:''}`)}else vazios.push('energia');
+    card('⚡ Energia elétrica','CGREE',`<div class="nums"><div><b>${fmt(vnum(ul.valor))}</b><span>sem energia às ${dmhm(ul._t)}</span></div>${pctEnergia(ul)!==null?`<div><b>${fmt2(pctEnergia(ul))}%</b><span>das UCs do município</span></div>`:''}<div><b>${fmt(pico)}</b><span>pico no período</span></div></div>${partesTxt(ul)?`<p style="margin:0 0 6px;font-size:13px">${esc(partesTxt(ul))}</p>`:''}${r.energia.length>1?grafico(r.energia,{claro:print,cor:'#b7791f',h:140}):''}${ul.texto?`<p class="dica" style="margin:6px 0 0">${esc(ul.texto)}</p>`:''}`)}else vazios.push('energia');
   if(r.sisL.length){const ul=r.sisL[r.sisL.length-1],mx=Math.max(1,...Object.values(r.sis));
     card('📋 Ocorrências SISGEO',esc(ul.orgao||'CESTAD')+' · '+dmhm(ul._t),`<div class="barras">${TIPOS_SIS.filter(t=>r.sis[t]).map(t=>`<div class="barra"><span>${esc(t)}</span><div class="barra__trilho"><span class="ac" style="width:${(r.sis[t]/mx*100).toFixed(1)}%"></span></div><span class="barra__v">${fmt(r.sis[t])}</span></div>`).join('')||'<p class="dica">Nenhuma ocorrência informada.</p>'}</div>${ul.texto?`<p class="dica" style="margin:6px 0 0">${esc(ul.texto)}</p>`:''}`)}else vazios.push('SISGEO');
   if(r.resp.length)card('🚚 Deslocamentos e ajuda humanitária','CESTAD · FE-SEDEC',`<ul class="lista-s">${r.resp.slice().reverse().map(l=>{const e=l.extra||{};return`<li><b>${esc(e.categoria||'Resposta')}</b> · ${esc(e.status||'')}<br>${esc(l.texto||'')}${e.quantidade?' · '+esc(e.quantidade):''}<div class="q">${esc(l.orgao||'')} · ${dmhm(l._t)}</div></li>`}).join('')}</ul>`);
@@ -597,7 +605,8 @@ function linhasMonit(R){
       return[munBtn(n,id),esc(rio),fmt2(vnum(l.valor)),c('cota_atencao'),c('cota_alerta'),c('cota_alertamax'),c('cota_transb'),c('cota_severa'),chipRio(l,true),esc(e.fonte||l.orgao||''),dmhm(l._t)]})),
     tempo:M.filter(([,,r])=>r.chuva.length||r.vento.length||r.tempo.length).map(([id,n,r])=>{const mx=(L,f)=>{const v=L.map(f).filter(x=>x!==null);return v.length?Math.max(...v):null},mn=(L,f)=>{const v=L.map(f).filter(x=>x!==null);return v.length?Math.min(...v):null};
       return[munBtn(n,id),fmt2(mx(r.chuva,l=>vnum(l.valor))),fmt2(mx(r.chuva,l=>vnum((l.extra||{}).acum24))),fmt2(mx(r.vento,l=>vnum(l.valor))),fmt2(mx(r.tempo,l=>vnum((l.extra||{}).tmax))),fmt2(mn(r.tempo,l=>vnum((l.extra||{}).umin)))]}),
-    energia:M.filter(([,,r])=>r.energia.length).map(([id,n,r])=>{const ul=r.energia[r.energia.length-1];return[munBtn(n,id),fmt(vnum(ul.valor)),fmt(Math.max(...r.energia.map(l=>vnum(l.valor)||0))),dmhm(ul._t),esc(ul.texto||'')]}),
+    energia:M.filter(([,,r])=>r.energia.length).map(([id,n,r])=>{const ul=r.energia[r.energia.length-1],pc=pctEnergia(ul);return[munBtn(n,id),fmt(vnum(ul.valor)),pc===null?'—':fmt2(pc)+'%',esc(partesTxt(ul)||'—'),fmt(Math.max(...r.energia.map(l=>vnum(l.valor)||0))),dmhm(ul._t),esc(ul.texto||'')]}),
+    estado:(()=>{const u={};(R.est||[]).forEach(l=>{const d=(l.extra||{}).distribuidora||'—';if(!u[d]||l._t>u[d]._t)u[d]=l});return Object.entries(u).map(([d,l])=>({d,v:vnum(l.valor),t:l._t,fonte:(l.extra||{}).fonte||''}))})(),
     sisgeo:M.filter(([,,r])=>r.sisL.length).map(([id,n,r])=>{const tot=Object.entries(r.sis).filter(([t])=>!/^Vias|^Imóveis/.test(t)).reduce((s,[,v])=>s+v,0);return[munBtn(n,id),fmt(tot),esc(TIPOS_SIS.filter(t=>r.sis[t]).map(t=>t+' '+r.sis[t]).join(' · ')),dmhm(r.sisL[r.sisL.length-1]._t)]}),
     resp:M.flatMap(([id,n,r])=>r.resp.map(l=>{const e=l.extra||{};return[munBtn(n,id),esc(e.categoria||''),esc(e.status||''),esc(l.texto||''),esc(e.quantidade||''),esc(l.orgao||''),dmhm(l._t)]})),
     imp:M.flatMap(([id,n,r])=>r.imp.map(l=>{const e=l.extra||{};return[munBtn(n,id),e.url?`<a href="${esc(e.url)}" target="_blank" rel="noopener">${esc(l.texto||e.url)}</a>`:esc(l.texto||''),esc(e.veiculo||''),dmhm(l._t)]}))};
@@ -607,7 +616,7 @@ function desenharMonit(R){
   ALV=X.al;desenharAlertas();
   $('m-rios').innerHTML=tabela(['Município','Rio · estação','Nível (m)','Atenção','Alerta','Alerta máx.','Transb./inund.','Inund. severa','Situação','Fonte','Leitura'],X.rios,'Sem leituras de rio no recorte.');
   $('m-tempo').innerHTML=tabela(['Município','Chuva máx. (mm/h)','24 h máx. (mm)','Rajada máx. (km/h)','Temp. máx. (°C)','Umid. mín. (%)'],X.tempo,'Sem dados de chuva, vento ou temperatura no recorte.');
-  $('m-energia').innerHTML=tabela(['Município','Agora','Pico','Atualizado','Observação'],X.energia,'Sem dados de energia no recorte.');
+  $('m-energia').innerHTML=(X.estado.length?`<p style="margin:0 0 10px">Total no estado: ${X.estado.map(e=>`<b>${esc(e.d)} ${fmt(e.v)}</b>`).join(' · ')} <span class="dica">UCs sem energia · ${esc([...new Set(X.estado.map(e=>e.fonte).filter(Boolean))].join(', ')||'CGREE')} · ${dmhm(X.estado.reduce((a,e)=>e.t>a?e.t:a,X.estado[0].t))}</span></p>`:'')+tabela(['Município','Agora','% das UCs','Por distribuidora','Pico','Atualizado','Observação'],X.energia,'Sem dados de energia no recorte.');
   $('m-sisgeo').innerHTML=tabela(['Município','Total','Por tipo','Atualizado'],X.sisgeo,'Sem dados do SISGEO no recorte.');
   $('m-resp').innerHTML=tabela(['Município','Tipo','Situação','O que','Qtde.','Órgão','Quando'],X.resp,'Nenhum deslocamento ou ajuda humanitária no recorte.');
   $('m-imp').innerHTML=tabela(['Município','Matéria ou postagem','Fonte','Quando'],X.imp,'Nenhum link de imprensa no recorte.');
@@ -664,7 +673,7 @@ function relatorio(){
   ${tab(['Município','REDEC','Grau','C1','C2','C3','C4','C5','C6','C7','C8','C9','C10','Desaloj.','Desabrig.','Óbitos','SE'],lista.map(([,a])=>[`<b>${esc(a.nome)}</b>`,a.redec,a.icr.grau?'G'+a.icr.grau:'—',...a.icr.lv.map(x=>x||'·'),fmt(a.f.desalojados),fmt(a.f.desabrigados),fmt(a.f.obitos),esc(a.u?.se||'—')]))}
   <h2 class="rel-h2">Alertas e alarmes (FE-SEDEC)</h2>${tab(['Data','Tipo','Municípios','Mensagem'],X.alertas.slice(0,20))}${X.alertas.length>20?`<p class="dica">Os 20 mais recentes; o período tem ${X.alertas.length} no total (lista completa na aba Monitoramento e alertas).</p>`:''}
   ${X.rios.length?`<h2 class="rel-h2">Rios (CEMADEN-RJ)</h2>${tab(['Município','Rio · estação','Nível (m)','Atenção','Alerta','Alerta máx.','Transb./inund.','Inund. severa','Situação','Fonte','Leitura'],X.rios)}`:''}
-  ${X.energia.length?`<h2 class="rel-h2">Energia elétrica (CGREE)</h2>${tab(['Município','Agora','Pico','Atualizado','Observação'],X.energia)}`:''}
+  ${X.energia.length?`<h2 class="rel-h2">Energia elétrica (CGREE)</h2>${X.estado.length?`<p>Total no estado: ${X.estado.map(e=>esc(e.d)+' '+fmt(e.v)).join(' · ')} UCs sem energia.</p>`:''}${tab(['Município','Agora','% das UCs','Por distribuidora','Pico','Atualizado','Observação'],X.energia)}`:''}
   ${X.resp.length?`<h2 class="rel-h2">Deslocamentos e ajuda humanitária</h2>${tab(['Município','Tipo','Situação','O que','Qtde.','Órgão','Quando'],X.resp)}`:''}
   ${X.imp.length?`<h2 class="rel-h2">Imprensa e redes sociais</h2>${tab(['Município','Matéria ou postagem','Fonte','Quando'],X.imp)}`:''}
   ${fichas.map(id=>fichaHTML(id,A,R,{print:true})).join('')}
