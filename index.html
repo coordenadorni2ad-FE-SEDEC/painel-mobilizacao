@@ -287,11 +287,11 @@ td.num{text-align:right;font-variant-numeric:tabular-nums}
   <section class="painel-aba" data-aba="fonte" hidden>
     <article class="cartao">
       <header class="cartao__cab"><h2>Ligar à planilha das mobilizações</h2></header>
-      <p class="nota">Use o endereço do aplicativo da Web do Apps Script (o mesmo configurado no app de campo) e o código de perfil <b>PAINEL</b> ou <b>ADMIN</b> da aba ACESSO. Com um código de REDEC, o painel mostra só aquela REDEC. Os dados são atualizados a cada 5 minutos.</p>
+      <p class="nota">Use o endereço do aplicativo da Web do Apps Script (o mesmo do Boletim de Campo) e um código da aba ACESSO. Para entrar com o código da sua REDEC ou do seu órgão, o mais simples é o selo 🔒 no topo. Os dados são atualizados a cada 5 minutos.</p>
       <div class="fonte">
         <label>Endereço do Apps Script<input id="cf-url" type="url" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off"></label>
         <label>Código de acesso<input id="cf-cod" type="password" autocomplete="off"></label>
-        <div><button class="botao botao--pri" id="cf-salvar">Conectar</button> <button class="botao" id="cf-demo">Usar dados de demonstração</button></div>
+        <div><button class="botao botao--pri" id="cf-salvar">Conectar</button></div>
         <p class="dica" id="cf-msg"></p>
       </div>
     </article>
@@ -752,7 +752,6 @@ $('c-vtr').onchange=e=>{F.vtr=e.target.checked;desenhar()};
 $('f-limpar').onclick=()=>{Object.assign(F,{redec:'',status:'',oc:'',mun:null,das:'',as:''});$('f-redec').value=$('f-status').value=$('f-oc').value=$('f-das').value=$('f-as').value='';periodo('7');mapa?.fitBounds(limites,{padding:[8,8]});desenhar()};
 if(!PUBLICO){$('cf-url').value=CFG.url;$('cf-cod').value=CFG.cod}
 $('cf-salvar').onclick=()=>{CFG={url:$('cf-url').value.trim(),cod:$('cf-cod').value.trim()};PUBLICO=!CFG.url||!CFG.cod;ls.set('mob-fonte',PUBLICO?{url:'',cod:''}:CFG);if(PUBLICO)CFG=Object.assign({},FONTE_PADRAO);$('cf-msg').textContent=CFG.url?'Conectando…':'Informe o endereço e o código.';carregar().then(()=>{if(!demo)$('cf-msg').textContent='Conectado. Os dados se atualizam a cada 5 minutos.'})};
-$('cf-demo').onclick=()=>{CFG={url:'',cod:''};PUBLICO=false;ls.set('mob-fonte',CFG);$('cf-url').value=$('cf-cod').value='';$('cf-msg').textContent='Usando dados de demonstração.';carregar()};
 $('b-atualizar').onclick=()=>carregar();
 $('b-rel').onclick=()=>relatorio();
 function temaEfetivo(){const t=document.documentElement.dataset.theme;document.documentElement.dataset.temaEfetivo=(t?t==='dark':matchMedia('(prefers-color-scheme: dark)').matches)?'escuro':'claro'}
@@ -773,10 +772,12 @@ temaEfetivo();
 })();
 
 /* ---------- acesso: selo no topo e entrar com o código ---------- */
+const NOME_PERFIL={ADMIN:'NI²AD (administrador)',FESEDEC:'FE-SEDEC (administrador)',CEMADEN:'CEMADEN-RJ',CGREE:'CGREE',CESTAD:'CESTAD',PAINEL:'Painel'};
+const nomePerfil=P=>!P?'':P.perfil==='REDEC'?'REDEC '+P.redec+(REDECS[P.redec]?' – '+REDECS[P.redec][0]:''):NOME_PERFIL[P.perfil]||P.perfil;
 function selo(){const b=$('b-acesso');if(demo||!FONTE_PADRAO.url){b.hidden=true;return}b.hidden=false;
-  b.textContent=PUBLICO||PERFIL?.perfil==='PAINEL'?'🔒 Visão pública · Entrar':'🔓 '+(PERFIL?(PERFIL.perfil==='ADMIN'?'ADMIN':'REDEC '+PERFIL.redec):'Conectado')}
+  b.textContent=PUBLICO||PERFIL?.perfil==='PAINEL'?'🔒 Visão pública · Entrar':'🔓 Perfil conectado: '+(nomePerfil(PERFIL)||'verificando…')}
 $('b-acesso').onclick=()=>{const dentro=!PUBLICO&&PERFIL?.perfil!=='PAINEL';$('ac-tit').textContent=dentro?'Conectado':'Entrar';
-  $('ac-txt').textContent=dentro?'Este aparelho está conectado'+(PERFIL?' como '+(PERFIL.perfil==='ADMIN'?'ADMIN':'REDEC '+PERFIL.redec):'')+'. Para trocar, digite outro código.':'Integrantes do sistema veem tudo: nomes das equipes e boletins completos. Use o código de acesso da sua REDEC.';
+  $('ac-txt').textContent=dentro?'Perfil conectado neste aparelho: '+(nomePerfil(PERFIL)||'—')+'. Para trocar, digite outro código.':'Integrantes do sistema veem tudo: nomes das equipes e boletins completos. Use o código de acesso da sua REDEC ou do seu órgão (FE-SEDEC, CESTAD, CEMADEN-RJ, CGREE).';
   $('ac-sair').hidden=!dentro;$('ac-erro').textContent='';$('ac-cod').value='';$('dlg-acesso').showModal();$('ac-cod').focus()};
 $('ac-cancelar').onclick=()=>$('dlg-acesso').close();
 $('ac-sair').onclick=()=>{ls.set('mob-fonte',{url:'',cod:''});CFG=Object.assign({},FONTE_PADRAO);PUBLICO=true;PERFIL=null;$('dlg-acesso').close();carregar()};
@@ -784,7 +785,7 @@ $('f-acesso').onsubmit=async e=>{e.preventDefault();const cod=$('ac-cod').value.
   $('ac-entrar').disabled=true;$('ac-erro').textContent='Verificando…';
   try{const r=await fetch(FONTE_PADRAO.url+'?t='+encodeURIComponent(cod)+'&_='+Date.now(),{cache:'no-store'});const j=await r.json();if(!j.ok)throw new Error(j.erro||'código inválido');
     CFG={url:FONTE_PADRAO.url,cod};ls.set('mob-fonte',CFG);PUBLICO=false;$('dlg-acesso').close();carregar()}
-  catch(err){$('ac-erro').textContent=/c[oó]digo/i.test(err.message||'')?'Código não reconhecido. Confira com a sua REDEC.':'Não foi possível verificar agora. Tente de novo.'}
+  catch(err){$('ac-erro').textContent=/c[oó]digo/i.test(err.message||'')?'Código não reconhecido pela planilha. Confira o código na aba ACESSO. (Os códigos dos órgãos só passam a valer depois de rodar o setup no Apps Script.)':'Não foi possível verificar agora. Tente de novo.'}
   $('ac-entrar').disabled=false};
 }
 </script>
