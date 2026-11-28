@@ -487,7 +487,7 @@ function icr(a,textos,nMis){
   const r=a.r;if(r){
     r.chuva.forEach(l=>{const v=vnum(l.valor);if(v!==null)S(0,v>=60?3:v>=40?2:v>=20?1:0,fmt2(v)+' mm/h (CEMADEN-RJ)');const c=vnum((l.extra||{}).acum24);if(c!==null)S(0,c>=180?3:c>=120?2:c>=60?1:0,fmt2(c)+' mm em 24 h (CEMADEN-RJ)')});
     r.vento.forEach(l=>{const v=vnum(l.valor);if(v!==null)S(0,v>=76?3:v>=50?2:0,'rajada de '+fmt2(v)+' km/h (CEMADEN-RJ)')});
-    Object.entries(r.rios).forEach(([n,sr])=>sr.forEach(l=>{const v=vnum(l.valor),ct=vnum((l.extra||{}).cota_transb);if(v!==null&&ct!==null&&v>=ct)S(1,2,n+' na cota de transbordamento ('+fmt2(v)+' m)')}));
+    Object.entries(r.rios).forEach(([n,sr])=>sr.forEach(l=>{if((situacaoRio(l)||{}).nivel>=4)S(1,2,n+' na cota de transbordamento ou inundação ('+fmt2(vnum(l.valor))+' m)')}));
     const k=r.sis;
     if(k['Alagamento'])S(1,k['Alagamento']>=3?2:1,k['Alagamento']+' alagamento(s) no SISGEO');
     if(k['Inundação']||k['Enxurrada'])S(1,3,'inundação ou enxurrada no SISGEO');
@@ -517,11 +517,17 @@ const vnum=v=>v===''||v===null||v===undefined||isNaN(+v)?null:+v;
 const fmt2=n=>n===null||n===undefined||isNaN(n)?'—':Number(n).toLocaleString('pt-BR',{maximumFractionDigits:2});
 const TIPOS_SIS=['Alagamento','Inundação','Enxurrada','Deslizamento','Queda de árvore','Desabamento ou destelhamento','Vias interditadas','Imóveis danificados ou interditados','Outros'];
 function resumoL(L){
-  const rios={};L.filter(l=>l.tipo==='rio').forEach(l=>{const n=(l.extra&&l.extra.rio)||'Rio';(rios[n]||(rios[n]=[])).push(l)});
+  const rios={};L.filter(l=>l.tipo==='rio').forEach(l=>{const e=l.extra||{},n=(e.rio||'Rio')+(e.estacao?' · '+e.estacao:'');(rios[n]||(rios[n]=[])).push(l)});
   const por=t=>L.filter(l=>l.tipo===t);
   const sis={};por('sisgeo').forEach(l=>Object.entries((l.extra||{}).por_tipo||{}).forEach(([k,v])=>{v=+v;if(!isNaN(v)&&v>0)sis[k]=Math.max(sis[k]||0,v)}));
   return{rios,chuva:por('chuva'),vento:por('vento'),tempo:por('tempo'),energia:por('energia'),sisL:por('sisgeo'),sis,resp:por('resposta'),imp:por('imprensa')};
 }
+/* cotas dos rios: INEA (atenção, alerta, alerta máximo, transbordamento) e SGB (atenção, alerta, inundação, inundação severa) */
+const COTAS=[['cota_atencao','atenção','#b7791f','chip--atencao'],['cota_alerta','alerta','#e8590c','chip--atencao'],['cota_alertamax','alerta máximo','#c2410c','chip--critico'],['cota_transb','transbordamento / inundação','#c0392b','chip--critico'],['cota_severa','inundação severa','#7a2c07','chip--critico']];
+function situacaoRio(l){const e=l.extra||{},v=vnum(l.valor);if(v===null)return null;let x=null;COTAS.forEach(c=>{const ct=vnum(e[c[0]]);if(ct!==null&&v>=ct)x=c});
+  const tem=COTAS.some(c=>vnum(e[c[0]])!==null);return x?{nivel:COTAS.indexOf(x)+1,txt:'acima da cota de '+x[1],curto:x[1],chip:x[3]}:{nivel:0,txt:tem?'abaixo das cotas de referência':'sem cotas de referência',curto:tem?'normal':'—',chip:tem?'chip--ok':'chip--neutro'}}
+const chipRio=(l,curto)=>{const s=situacaoRio(l);return s?`<span class="chip ${s.chip}">${esc(curto?s.curto:s.txt)}</span>`:''};
+const refsRio=l=>{const e=l.extra||{};return COTAS.map(c=>({v:e[c[0]],rot:c[1],cor:c[2],semRotulo:true})).filter(r=>vnum(r.v)!==null)};
 /* gráfico de linha ou barras (SVG), largura fluida */
 function grafico(serie,{h=170,cor,barra=false,refs=[],unid='',claro=false}={}){
   const pts=serie.filter(p=>vnum(p.valor)!==null&&p._t).map(p=>({t:+p._t,v:+p.valor}));if(!pts.length)return'';
@@ -534,7 +540,7 @@ function grafico(serie,{h=170,cor,barra=false,refs=[],unid='',claro=false}={}){
   let s=`<svg class="graf" viewBox="0 0 ${w} ${h}" role="img"><g font-family="IBM Plex Sans,sans-serif" font-size="11" fill="${c.txt}">`;
   [y0,(y0+y1)/2,y1].forEach(v=>{s+=`<line x1="${ml}" x2="${w-mr}" y1="${Y(v)}" y2="${Y(v)}" stroke="${c.grade}"/><text x="${ml-6}" y="${Y(v)+4}" text-anchor="end">${fmt2(Math.round(v/passo)*passo)}</text>`});
   s+=`<text x="${ml}" y="${h-8}">${dmhm(new Date(t0))}</text>`;if(pts.length>1)s+=`<text x="${w-mr}" y="${h-8}" text-anchor="end">${dmhm(new Date(t1))}</text>`;
-  refs.forEach(r=>{const v=vnum(r.v);if(v===null)return;s+=`<line x1="${ml}" x2="${w-mr}" y1="${Y(v)}" y2="${Y(v)}" stroke="${r.cor}" stroke-dasharray="5 4" stroke-width="1.5"/><text x="${ml+6}" y="${Y(v)-4}" fill="${r.cor}" font-weight="600">${esc(r.rot)} ${fmt2(v)}${unid}</text>`});
+  refs.forEach(r=>{const v=vnum(r.v);if(v===null)return;s+=`<line x1="${ml}" x2="${w-mr}" y1="${Y(v)}" y2="${Y(v)}" stroke="${r.cor}" stroke-dasharray="5 4" stroke-width="1.5"/>${r.semRotulo?'':`<text x="${ml+6}" y="${Y(v)-4}" fill="${r.cor}" font-weight="600">${esc(r.rot)} ${fmt2(v)}${unid}</text>`}`});
   s+='</g>';
   if(barra){const bw=Math.max(4,Math.min(26,W/pts.length*.7));pts.forEach(p=>{s+=`<rect x="${X(p.t)-bw/2}" y="${Y(p.v)}" width="${bw}" height="${Math.max(0,Y(y0)-Y(p.v))}" rx="2" fill="${cor}"/>`})}
   else{s+=`<polyline fill="none" stroke="${cor}" stroke-width="2.5" stroke-linejoin="round" points="${pts.map(p=>X(p.t)+','+Y(p.v)).join(' ')}"/>`;pts.forEach(p=>{s+=`<circle cx="${X(p.t)}" cy="${Y(p.v)}" r="3.2" fill="${cor}"/>`})}
@@ -556,9 +562,10 @@ function fichaHTML(id,A,R,{print=false}={}){
     <p style="margin:0 0 6px">SE: ${seChip(u.se)} · Ajuda humanitária: <b>${esc(u.ajuda||'não informado')}</b></p>${u._m?.situacao_atual?`<p class="dica" style="margin:0">${esc(u._m.situacao_atual)}</p>`:''}
     ${a.oc.length?`<ul class="lista-s" style="margin-top:8px">${a.oc.filter(o=>o._atual).slice(0,8).map(o=>`<li>${stChip(o.status)} ${esc(o.descricao||o.tipo)}</li>`).join('')}</ul>`:''}`)}else vazios.push('boletim de REDEC');
   const rios=Object.entries(r.rios);
-  if(rios.length)rios.forEach(([n,sr])=>{const l=sr[sr.length-1],e=l.extra||{},v=vnum(l.valor),ca=vnum(e.cota_alerta),ct=vnum(e.cota_transb);
-    const st=v!==null&&ct!==null&&v>=ct?'<span class="chip chip--critico">na cota de transbordamento</span>':v!==null&&ca!==null&&v>=ca?'<span class="chip chip--atencao">acima da cota de alerta</span>':'<span class="chip chip--ok">abaixo da cota de alerta</span>';
-    card('🌊 '+esc(n),'CEMADEN-RJ'+(e.estacao?' · '+esc(e.estacao):''),`<p style="margin:0 0 6px"><b style="font:600 18px var(--mono)">${fmt2(v)} m</b> às ${dmhm(l._t)} ${st}</p>${grafico(sr,{unid:' m',claro:print,refs:[{v:ca,rot:'alerta',cor:'#b7791f'},{v:ct,rot:'transbordamento',cor:'#c0392b'}]})}`)});
+  if(rios.length)rios.forEach(([n,sr])=>{const l=sr[sr.length-1],e=l.extra||{},v=vnum(l.valor);
+    const fonte=[e.fonte||l.orgao||'CEMADEN-RJ',e.codigo?'estação '+e.codigo:''].filter(Boolean).join(' · ');
+    const cot=COTAS.filter(c=>vnum(e[c[0]])!==null).map(c=>`<span style="color:${c[2]}">${c[1]} ${fmt2(vnum(e[c[0]]))} m</span>`).join(' · ');
+    card('🌊 '+esc(n),esc(fonte),`<p style="margin:0 0 4px"><b style="font:600 18px var(--mono)">${fmt2(v)} m</b> às ${dmhm(l._t)} ${chipRio(l)}</p>${cot?`<p class="dica" style="margin:0 0 6px">Cotas: ${cot}</p>`:''}${grafico(sr,{unid:' m',claro:print,refs:refsRio(l)})}`)});
   else vazios.push('rio');
   if(r.chuva.length){const mx=Math.max(...r.chuva.map(l=>vnum(l.valor)||0)),ac=Math.max(...r.chuva.map(l=>vnum((l.extra||{}).acum24)||0));
     card('🌧️ Chuva','CEMADEN-RJ',`<div class="nums"><div><b>${fmt2(mx)}</b><span>mm/h (máxima)</span></div><div><b>${fmt2(ac)}</b><span>mm em 24 h (máx.)</span></div></div>${grafico(r.chuva,{barra:true,unid:' mm',claro:print})}`)}else vazios.push('chuva');
@@ -586,8 +593,8 @@ function linhasMonit(R){
   const nomesAl=x=>x.muns.length>6?x.muns.length+' municípios'+(x.regional?' (alerta regional)':''):x.muns.map(n=>munBtn(n,ID_POR_NOME[norm(n)])).join(', ');
   return{al,M,
     alertas:al.map(x=>[dmhm(x._t),`<span class="chip ${x.grau===3?'chip--critico':x.grau===2?'chip--atencao':'chip--neutro'}">${esc(x.tipo)}</span>`,nomesAl(x),esc(x.sms||x.titulo||'')]),
-    rios:M.flatMap(([id,n,r])=>Object.entries(r.rios).map(([rio,sr])=>{const l=sr[sr.length-1],e=l.extra||{},v=vnum(l.valor),ca=vnum(e.cota_alerta),ct=vnum(e.cota_transb);
-      return[munBtn(n,id),esc(rio),fmt2(v),fmt2(ca),fmt2(ct),v!==null&&ct!==null&&v>=ct?'<span class="chip chip--critico">transbordamento</span>':v!==null&&ca!==null&&v>=ca?'<span class="chip chip--atencao">alerta</span>':'<span class="chip chip--ok">normal</span>',dmhm(l._t)]})),
+    rios:M.flatMap(([id,n,r])=>Object.entries(r.rios).map(([rio,sr])=>{const l=sr[sr.length-1],e=l.extra||{},c=k=>fmt2(vnum(e[k]));
+      return[munBtn(n,id),esc(rio),fmt2(vnum(l.valor)),c('cota_atencao'),c('cota_alerta'),c('cota_alertamax'),c('cota_transb'),c('cota_severa'),chipRio(l,true),esc(e.fonte||l.orgao||''),dmhm(l._t)]})),
     tempo:M.filter(([,,r])=>r.chuva.length||r.vento.length||r.tempo.length).map(([id,n,r])=>{const mx=(L,f)=>{const v=L.map(f).filter(x=>x!==null);return v.length?Math.max(...v):null},mn=(L,f)=>{const v=L.map(f).filter(x=>x!==null);return v.length?Math.min(...v):null};
       return[munBtn(n,id),fmt2(mx(r.chuva,l=>vnum(l.valor))),fmt2(mx(r.chuva,l=>vnum((l.extra||{}).acum24))),fmt2(mx(r.vento,l=>vnum(l.valor))),fmt2(mx(r.tempo,l=>vnum((l.extra||{}).tmax))),fmt2(mn(r.tempo,l=>vnum((l.extra||{}).umin)))]}),
     energia:M.filter(([,,r])=>r.energia.length).map(([id,n,r])=>{const ul=r.energia[r.energia.length-1];return[munBtn(n,id),fmt(vnum(ul.valor)),fmt(Math.max(...r.energia.map(l=>vnum(l.valor)||0))),dmhm(ul._t),esc(ul.texto||'')]}),
@@ -598,7 +605,7 @@ function linhasMonit(R){
 function desenharMonit(R){
   const X=linhasMonit(R);
   ALV=X.al;desenharAlertas();
-  $('m-rios').innerHTML=tabela(['Município','Rio','Nível (m)','Cota alerta','Cota transb.','Situação','Leitura'],X.rios,'Sem leituras de rio no recorte.');
+  $('m-rios').innerHTML=tabela(['Município','Rio · estação','Nível (m)','Atenção','Alerta','Alerta máx.','Transb./inund.','Inund. severa','Situação','Fonte','Leitura'],X.rios,'Sem leituras de rio no recorte.');
   $('m-tempo').innerHTML=tabela(['Município','Chuva máx. (mm/h)','24 h máx. (mm)','Rajada máx. (km/h)','Temp. máx. (°C)','Umid. mín. (%)'],X.tempo,'Sem dados de chuva, vento ou temperatura no recorte.');
   $('m-energia').innerHTML=tabela(['Município','Agora','Pico','Atualizado','Observação'],X.energia,'Sem dados de energia no recorte.');
   $('m-sisgeo').innerHTML=tabela(['Município','Total','Por tipo','Atualizado'],X.sisgeo,'Sem dados do SISGEO no recorte.');
@@ -656,7 +663,7 @@ function relatorio(){
   <h2 class="rel-h2">Municípios por grau de impacto</h2>
   ${tab(['Município','REDEC','Grau','C1','C2','C3','C4','C5','C6','C7','C8','C9','C10','Desaloj.','Desabrig.','Óbitos','SE'],lista.map(([,a])=>[`<b>${esc(a.nome)}</b>`,a.redec,a.icr.grau?'G'+a.icr.grau:'—',...a.icr.lv.map(x=>x||'·'),fmt(a.f.desalojados),fmt(a.f.desabrigados),fmt(a.f.obitos),esc(a.u?.se||'—')]))}
   <h2 class="rel-h2">Alertas e alarmes (FE-SEDEC)</h2>${tab(['Data','Tipo','Municípios','Mensagem'],X.alertas.slice(0,20))}${X.alertas.length>20?`<p class="dica">Os 20 mais recentes; o período tem ${X.alertas.length} no total (lista completa na aba Monitoramento e alertas).</p>`:''}
-  ${X.rios.length?`<h2 class="rel-h2">Rios (CEMADEN-RJ)</h2>${tab(['Município','Rio','Nível (m)','Cota alerta','Cota transb.','Situação','Leitura'],X.rios)}`:''}
+  ${X.rios.length?`<h2 class="rel-h2">Rios (CEMADEN-RJ)</h2>${tab(['Município','Rio · estação','Nível (m)','Atenção','Alerta','Alerta máx.','Transb./inund.','Inund. severa','Situação','Fonte','Leitura'],X.rios)}`:''}
   ${X.energia.length?`<h2 class="rel-h2">Energia elétrica (CGREE)</h2>${tab(['Município','Agora','Pico','Atualizado','Observação'],X.energia)}`:''}
   ${X.resp.length?`<h2 class="rel-h2">Deslocamentos e ajuda humanitária</h2>${tab(['Município','Tipo','Situação','O que','Qtde.','Órgão','Quando'],X.resp)}`:''}
   ${X.imp.length?`<h2 class="rel-h2">Imprensa e redes sociais</h2>${tab(['Município','Matéria ou postagem','Fonte','Quando'],X.imp)}`:''}
@@ -734,9 +741,9 @@ function desenhar(){
   const ativas=msSel.filter(m=>m.status==='Ativa'),infs=msSel.filter(m=>m.tipo==='Informe');
   $('kpis').innerHTML=kpi('Missões ativas',fmt(ativas.length),`${fmt(msSel.length-infs.length)} no período · ${fmt(infs.length)} informe(s) de município`,'kpi--destaque')+kpi('Municípios afetados',fmt(lista.length),`em ${new Set(lista.map(a=>a.redec)).size} REDEC(s)`)+kpi('Desabrigados',fmt(soma('desabrigados')),'último boletim de cada município')+kpi('Desalojados',fmt(soma('desalojados')),'último boletim de cada município')+kpi('Óbitos',fmt(soma('obitos')),'informados em campo',soma('obitos')?'kpi--critico':'')+kpi('Grau ICR (G3 · G2 · G1)',[3,2,1].map(g=>lista.filter(a=>a.icr.grau===g).length).join(' · '),`${fmt(lista.filter(a=>a.icr.seG3).length)} com SE/ECP informada`,lista.some(a=>a.icr.grau===3)?'kpi--critico':'kpi--destaque')+(()=>{const n=indicadorNR(Object.values(A));return kpi('Indicador de NR (escala)',n.nr?'NR '+n.nr:'—',n.nr?NR_NOME[n.nr]+' · só um dos indicadores':'abaixo dos indicadores de NR 2')})()+kpi('Ocorrências em aberto',fmt(pend.length),`${fmt(pendA)} de maior impacto · conforme o último boletim`,pendA?'kpi--critico':'')
     +kpi('Alertas e alarmes',fmt(alSel.length),alSel.length?['SMS (IDAP)','Sirenes','Cell Broadcast'].map(t=>[t,alSel.filter(x=>x.tipo===t).length]).filter(x=>x[1]).map(x=>x[1]+' '+(x[0]==='SMS (IDAP)'?'SMS':x[0]==='Sirenes'?'acionamento(s) de sirene'+(()=>{const n=alSel.filter(y=>y.tipo==='Sirenes').reduce((q,y)=>q+(qtdSirenes(y)||0),0);return n?' ('+n+' sirenes/estações)':''})():'cell broadcast')).join(' · '):'FE-SEDEC · nenhum no recorte',alSel.some(x=>x.grau===3)?'kpi--critico':alSel.length?'kpi--destaque':'')
-    +(()=>{const rr=resumoL(lsSel),ult=Object.values(rr.rios).map(s=>s[s.length-1]),emA=ult.filter(l=>{const e=l.extra||{},v=vnum(l.valor),ca=vnum(e.cota_alerta);return v!==null&&ca!==null&&v>=ca}).length,emT=ult.filter(l=>{const e=l.extra||{},v=vnum(l.valor),ct=vnum(e.cota_transb);return v!==null&&ct!==null&&v>=ct}).length;
+    +(()=>{const rr=resumoL(lsSel),ult=Object.values(rr.rios).map(s=>s[s.length-1]),emA=ult.filter(l=>(situacaoRio(l)||{}).nivel>=2).length,emT=ult.filter(l=>(situacaoRio(l)||{}).nivel>=4).length;
       const porM={};rr.energia.forEach(l=>{const v=vnum(l.valor)||0;porM[l._id]=Math.max(porM[l._id]||0,v)});const sem=Object.values(porM).reduce((s2,v)=>s2+v,0);
-      return kpi('Rios em alerta',ult.length?fmt(emA)+' de '+fmt(ult.length):'—',ult.length?(emT?emT+' na cota de transbordamento':'nenhum na cota de transbordamento')+' · CEMADEN-RJ':'sem leituras do CEMADEN-RJ',emT?'kpi--critico':emA?'kpi--destaque':'')
+      return kpi('Rios em alerta',ult.length?fmt(emA)+' de '+fmt(ult.length):'—',ult.length?(emT?emT+' na cota de transbordamento ou inundação':'nenhum na cota de transbordamento ou inundação')+' · última leitura de cada estação':'sem leituras de rio no período',emT?'kpi--critico':emA?'kpi--destaque':'')
         +kpi('Sem energia (pico)',rr.energia.length?fmt(sem):'—',rr.energia.length?'unidades consumidoras · CGREE':'sem dados da CGREE',sem?'kpi--destaque':'')})();
   // mapa
   pintarMapa(A,{ms:msSel,os:osSel});
