@@ -273,7 +273,6 @@ td.num{text-align:right;font-variant-numeric:tabular-nums}
   </section>
   <section class="painel-aba" data-aba="equipes" hidden><div class="equipes" id="equipes"></div></section>
   <section class="painel-aba" data-aba="ocorrencias" hidden>
-    <article class="cartao"><header class="cartao__cab"><h2>Ocorrências do SISGEO</h2><span class="dica" id="t-sg-nota">base dos analistas · alagamento, inundação, deslizamento, desabamento e árvores</span></header><div id="t-sg"></div></article>
     <article class="cartao"><header class="cartao__cab"><h2>Ocorrências informadas em campo</h2><span class="dica" id="t-oc-nota"></span></header><div class="tabela__rolagem"><table class="stack"><thead><tr><th>Data</th><th>REDEC</th><th>Município</th><th>Bairro</th><th>Tipo</th><th>Impacto</th><th>Status</th><th>Descrição</th><th>Coordenadas</th></tr></thead><tbody id="t-oc"></tbody></table></div></article>
     <article class="cartao"><header class="cartao__cab"><h2>Situação informada pelos municípios</h2><span class="dica">último boletim de cada município</span></header><div class="tabela__rolagem"><table class="stack"><thead><tr><th>Município</th><th>REDEC</th><th>Atualizado</th><th>Desaloj.</th><th>Desabrig.</th><th>Óbitos</th><th>Apoio / abrigos</th><th>SE</th><th>Ajuda hum.</th><th>Fonte</th></tr></thead><tbody id="t-mun"></tbody></table></div></article>
   </section>
@@ -286,7 +285,7 @@ td.num{text-align:right;font-variant-numeric:tabular-nums}
       <article class="cartao"><header class="cartao__cab"><h2>🌊 Rios</h2><span class="dica">CEMADEN-RJ · última leitura de cada rio</span></header><div id="m-rios"></div></article>
       <article class="cartao"><header class="cartao__cab"><h2>🌧️ Chuva, vento, temperatura e umidade</h2><span class="dica">CEMADEN-RJ · extremos no período</span></header><div id="m-tempo"></div></article>
       <article class="cartao"><header class="cartao__cab"><h2>⚡ Energia elétrica</h2><span class="dica">CGREE · unidades consumidoras sem energia</span></header><div id="m-energia"></div></article>
-      <article class="cartao"><header class="cartao__cab"><h2>📋 Ocorrências SISGEO</h2><span class="dica">base dos analistas (aba SISGEO_CHUVAS) e lançamentos</span></header><div id="m-sisgeo"></div></article>
+      <article class="cartao"><header class="cartao__cab"><h2>📋 Ocorrências SISGEO</h2><span class="dica">CESTAD e FE-SEDEC · total acumulado</span></header><div id="m-sisgeo"></div></article>
       <article class="cartao"><header class="cartao__cab"><h2>🚚 Deslocamentos e ajuda humanitária</h2><span class="dica">CESTAD e FE-SEDEC</span></header><div id="m-resp"></div></article>
       <article class="cartao"><header class="cartao__cab"><h2>📰 Imprensa e redes sociais</h2><span class="dica">links enviados pelo Boletim de Campo</span></header><div id="m-imp"></div></article>
     </div>
@@ -428,25 +427,19 @@ function filtrados(){
   const noP=x=>x&&(!ini||x>=ini)&&(!fim||x<=fim);
   const ls=(D.lancamentos||[]).map(l=>{const d=dt(l.hora)||dt(l.recebido_em);return{...l,_t:d,_s:d?locStr(d):'',_id:ID_POR_NOME[norm(l.municipio)]}}).filter(l=>l._id&&noP(l._s)&&(!F.redec||+MUN_REDEC[norm(l.municipio)]===+F.redec));
   const al=(D.alertas||[]).filter(x=>x&&x.t&&!x.erro).map(x=>{const d=dt(x.t);return{...x,_t:d,_s:d?locStr(d):'',_ids:new Set((x.muns||[]).map(n=>ID_POR_NOME[norm(n)]).filter(Boolean))}}).filter(x=>noP(x._s)&&(!F.redec||(x.muns||[]).some(n=>MUN_REDEC[norm(n)]===+F.redec)));
-  // ocorrências do SISGEO (aba SISGEO_CHUVAS dos analistas)
-  const sg=(D.sisgeo||[]).filter(x=>x&&x.t&&!x.erro).map(x=>{const d=dt(x.t);return{...x,_t:d,_s:d?locStr(d):'',_id:ID_POR_NOME[norm(x.mun)]}}).filter(x=>x._id&&noP(x._s)&&(!F.redec||+x.redec===+F.redec));
   const est=(D.lancamentos||[]).filter(l=>l.tipo==='energia'&&l.extra&&l.extra.estado).map(l=>{const d=dt(l.hora)||dt(l.recebido_em);return{...l,_t:d,_s:d?locStr(d):''}}).filter(l=>noP(l._s));
-  return{ms,us,os,ls,al,est,sg};
+  return{ms,us,os,ls,al,est};
 }
 const chave=u=>dataISO(u.data)+' '+hora(u._m?.hora_atualizacao)+' '+String(u.recebido_em||'');
-const SG_IMPACTO=new Set(['Alagamento','Inundação','Deslizamento']);
-const SG_GRUPO=c=>/Alagamento|Inundação/.test(c)?'agua':/árvore/.test(c)?'arvore':'massa';
-const SG_COR={agua:'#2f6fb0',massa:'#8b5a2b',arvore:'#2f7d32'};
-function agregar({us,os,ms,ls,al,sg},LT){
+function agregar({us,os,ms,ls,al},LT){
   const A={};
   for(const u of us){if(!u._id)continue;const a=A[u._id];if(!a||chave(u)>chave(a.u))A[u._id]={u,oc:[]}}
   for(const o of os){if(!o._id)continue;(A[o._id]??={u:null,oc:[]}).oc.push(o)}
   const porMun={};for(const l of ls||[])(porMun[l._id]??=[]).push(l);
   for(const id in porMun)(A[id]??={u:null,oc:[]}).L=porMun[id].sort((x,y)=>x._t-y._t);
-  const sgMun={};for(const x of sg||[]){(sgMun[x._id]??=[]).push(x);if(SG_IMPACTO.has(x.classe))A[x._id]??={u:null,oc:[]}}
   for(const id in A){const a=A[id],u=a.u||{};
-    a.L=a.L||[];a.r=resumoL(a.L);a.sg=(sgMun[id]||[]).sort((x,y)=>y._t-x._t);a.sgN={};a.sg.forEach(x=>a.sgN[x.classe]=(a.sgN[x.classe]||0)+1);a.al=(al||[]).filter(x=>x._ids.has(id)).sort((x,y)=>y._t-x._t);
-    a.afetado=a.sg.some(x=>SG_IMPACTO.has(x.classe))||!!a.u||a.oc.length>0||a.r.sisL.length>0||a.r.resp.length>0||a.r.energia.some(l=>(vnum(l.valor)||0)>0);
+    a.L=a.L||[];a.r=resumoL(a.L);a.al=(al||[]).filter(x=>x._ids.has(id)).sort((x,y)=>y._t-x._t);
+    a.afetado=!!a.u||a.oc.length>0||a.r.sisL.length>0||a.r.resp.length>0||a.r.energia.some(l=>(vnum(l.valor)||0)>0);
     const pend=a.oc.filter(o=>o._aberto);
     const nIso=pend.filter(o=>o.tipo==='Isolamento').length,nA=pend.filter(o=>o.gravidade==='Alta'&&o.tipo!=='Isolamento').length,nM=pend.filter(o=>o.gravidade==='Média'&&o.tipo!=='Isolamento').length,nB=pend.length-nIso-nA-nM,nAt=a.oc.length-pend.length;
     const se=String(u.se||''),se2=/n[ií]vel\s*(ii|2)\b/i.test(se),se1=!se2&&/n[ií]vel\s*(i|1)\b/i.test(se);
@@ -509,14 +502,6 @@ function icr(a,textos,nMis){
     if(r.resp.length)S(8,r.resp.length>=3?2:1,r.resp.length+' ação(ões) de resposta (deslocamento, ajuda humanitária)');
     if(r.imp.length)S(8,2,r.imp.length+' registro(s) na imprensa ou redes sociais');
   }
-  // SISGEO (base dos analistas)
-  const g=a.sgN||{};
-  if(g['Alagamento'])S(1,g['Alagamento']>=3?2:1,g['Alagamento']+' alagamento(s) no SISGEO');
-  if(g['Inundação'])S(1,3,g['Inundação']+' inundação(ões) no SISGEO');
-  if(g['Queda de árvore'])S(2,1,g['Queda de árvore']+' queda(s) de árvore no SISGEO');
-  if(g['Deslizamento'])S(3,g['Deslizamento']>=2?2:1,g['Deslizamento']+' deslizamento(s) no SISGEO');
-  const nSg=(a.sg||[]).filter(x=>!/Ameaça|Risco/.test(x.classe)).length;if(nSg)S(7,1,nSg+' ocorrência(s) no SISGEO');
-  if(g['Desabamento'])S(7,2,g['Desabamento']+' desabamento(s) no SISGEO');
   (a.al||[]).forEach(x=>S(6,x.grau,x.tipo+' em '+dmhm(x._t)+(x.regional?' (alerta regional)':'')));
   const f=a.f;if(f.desalojados>0)S(9,1,f.desalojados+' desalojado(s)');if(f.desabrigados>0||f.feridos>0||/resgat/.test(T))S(9,2,'desabrigados, feridos ou resgatados');if(f.obitos>0)S(9,3,f.obitos+' óbito(s)');
   const cont=[1,2,3].map(g=>lv.filter(x=>x>=g).length);
@@ -602,11 +587,8 @@ function fichaHTML(id,A,R,{print=false}={}){
     card('💨 Vento, temperatura e umidade','CEMADEN-RJ',`<div class="nums">${vm!==null?`<div><b>${fmt2(vm)}</b><span>km/h (rajada máx.)</span></div>`:''}${tm.length?`<div><b>${fmt2(Math.max(...tm))}</b><span>°C (máxima)</span></div>`:''}${um.length?`<div><b>${fmt2(Math.min(...um))}</b><span>% umidade mín.</span></div>`:''}</div>${r.vento.length>1?grafico(r.vento,{unid:' km/h',claro:print,h:140}):''}`)}
   if(r.energia.length){const pico=Math.max(...r.energia.map(l=>vnum(l.valor)||0)),ul=r.energia[r.energia.length-1];
     card('⚡ Energia elétrica','CGREE',`${velho(ul._t)?`<p class="aviso-velho">⚠️ Última informação ${idade(ul._t)}. Mostra a situação daquele momento; sem leitura mais nova, não dá para saber se a energia já voltou.</p>`:''}<div class="nums"><div><b>${fmt(vnum(ul.valor))}</b><span>sem energia em ${quandoTxt(ul._t)}</span></div>${pctEnergia(ul)!==null?`<div><b>${fmt2(pctEnergia(ul))}%</b><span>das UCs do município</span></div>`:''}<div><b>${fmt(pico)}</b><span>pico no período</span></div></div>${partesTxt(ul)?`<p style="margin:0 0 6px;font-size:13px">${esc(partesTxt(ul))}</p>`:''}${r.energia.length>1?grafico(r.energia,{claro:print,cor:'#b7791f',h:140}):''}${ul.texto?`<p class="dica" style="margin:6px 0 0">${esc(ul.texto)}</p>`:''}`)}else vazios.push('energia');
-  if(a&&a.sg&&a.sg.length){const N=a.sgN,mx=Math.max(1,...Object.values(N));
-    card('📋 Ocorrências do SISGEO','base dos analistas · '+a.sg.length+' no período',`<div class="barras">${Object.entries(N).sort((x,y)=>y[1]-x[1]).map(([t,v])=>`<div class="barra"><span>${esc(t)}</span><div class="barra__trilho"><span style="width:${(v/mx*100).toFixed(1)}%;background:${SG_COR[SG_GRUPO(t)]}"></span></div><span class="barra__v">${fmt(v)}</span></div>`).join('')}</div>
-      <ul class="lista-s" style="margin-top:10px">${a.sg.slice(0,6).map(x=>`<li><b>${esc(x.classe)}</b> <span class="q">${dmhm(x._t)}</span><br>${esc(x.end)}<div class="q">${esc(x.sit||'')}${x.vit?' · '+x.vit+' vítima(s)':''}</div></li>`).join('')}</ul>${a.sg.length>6?`<p class="dica">e mais ${a.sg.length-6} na aba Ocorrências.</p>`:''}`)}
   if(r.sisL.length){const ul=r.sisL[r.sisL.length-1],mx=Math.max(1,...Object.values(r.sis));
-    card('📋 Ocorrências SISGEO (lançadas)',esc(ul.orgao||'CESTAD')+' · '+dmhm(ul._t),`<div class="barras">${TIPOS_SIS.filter(t=>r.sis[t]).map(t=>`<div class="barra"><span>${esc(t)}</span><div class="barra__trilho"><span class="ac" style="width:${(r.sis[t]/mx*100).toFixed(1)}%"></span></div><span class="barra__v">${fmt(r.sis[t])}</span></div>`).join('')||'<p class="dica">Nenhuma ocorrência informada.</p>'}</div>${ul.texto?`<p class="dica" style="margin:6px 0 0">${esc(ul.texto)}</p>`:''}`)}else if(!(a&&a.sg&&a.sg.length))vazios.push('SISGEO');
+    card('📋 Ocorrências SISGEO',esc(ul.orgao||'CESTAD')+' · '+dmhm(ul._t),`<div class="barras">${TIPOS_SIS.filter(t=>r.sis[t]).map(t=>`<div class="barra"><span>${esc(t)}</span><div class="barra__trilho"><span class="ac" style="width:${(r.sis[t]/mx*100).toFixed(1)}%"></span></div><span class="barra__v">${fmt(r.sis[t])}</span></div>`).join('')||'<p class="dica">Nenhuma ocorrência informada.</p>'}</div>${ul.texto?`<p class="dica" style="margin:6px 0 0">${esc(ul.texto)}</p>`:''}`)}else vazios.push('SISGEO');
   if(r.resp.length)card('🚚 Deslocamentos e ajuda humanitária','CESTAD · FE-SEDEC',`<ul class="lista-s">${r.resp.slice().reverse().map(l=>{const e=l.extra||{};return`<li><b>${esc(e.categoria||'Resposta')}</b> · ${esc(e.status||'')}<br>${esc(l.texto||'')}${e.quantidade?' · '+esc(e.quantidade):''}<div class="q">${esc(l.orgao||'')} · ${dmhm(l._t)}</div></li>`}).join('')}</ul>`);
   if(al.length)card('🚨 Alertas e alarmes',`FE-SEDEC · ${al.length} no período`,`<ul class="lista-s">${al.slice(0,10).map(x=>`<li><span class="chip ${x.grau===3?'chip--critico':x.grau===2?'chip--atencao':'chip--neutro'}">${esc(x.tipo)}</span> <span class="q">${dmhm(x._t)}${x.regional?' · alerta regional':''}</span><br>${esc(x.sms||x.titulo||'')}${x.vig?`<div class="q">Vigência: ${esc(x.vig)}</div>`:''}</li>`).join('')}</ul>${al.length>10?`<p class="dica">e mais ${al.length-10}.</p>`:''}`);else vazios.push('alertas');
   if(r.imp.length)card('📰 Imprensa e redes sociais',r.imp.length+' registro(s)',`<ul class="lista-s">${r.imp.slice().reverse().map(l=>{const e=l.extra||{};return`<li>${e.url?`<a href="${esc(e.url)}" target="_blank" rel="noopener">${esc(l.texto||e.url)}</a>`:esc(l.texto)}<div class="q">${esc(e.veiculo||'')} · ${dmhm(l._t)}</div></li>`}).join('')}</ul>`);
@@ -632,8 +614,6 @@ function linhasMonit(R){
     energia:M.filter(([,,r])=>r.energia.length).map(([id,n,r])=>{const ul=r.energia[r.energia.length-1],pc=pctEnergia(ul),v=velho(ul._t);return[munBtn(n,id),fmt(vnum(ul.valor)),pc===null?'—':fmt2(pc)+'%',esc(partesTxt(ul)||'—'),fmt(Math.max(...r.energia.map(l=>vnum(l.valor)||0))),`${dmhm(ul._t)}<br><span class="chip ${v?'chip--atencao':'chip--ok'}">${idade(ul._t)}</span>`,esc(ul.texto||'')]}),
     energiaT:M.filter(([,,r])=>r.energia.length).map(([,,r])=>r.energia[r.energia.length-1]._t),
     estado:(()=>{const u={};(R.est||[]).forEach(l=>{const d=(l.extra||{}).distribuidora||'—';if(!u[d]||l._t>u[d]._t)u[d]=l});return Object.entries(u).map(([d,l])=>({d,v:vnum(l.valor),t:l._t,fonte:(l.extra||{}).fonte||''}))})(),
-    sisgeoBase:(()=>{const pm={};(F.mun?R.sg.filter(x=>x._id===F.mun):R.sg).forEach(x=>(pm[x._id]??=[]).push(x));return Object.entries(pm).map(([id,l])=>{const N={};l.forEach(x=>N[x.classe]=(N[x.classe]||0)+1);const ult=l.reduce((m,x)=>x._t>m?x._t:m,l[0]._t);
-      return{n:l.length,lin:[munBtn(NOME_POR_ID[id],id),fmt(l.length),esc(Object.entries(N).sort((x,y)=>y[1]-x[1]).map(([t,v])=>t+' '+v).join(' · ')),dmhm(ult),'base dos analistas']}}).sort((x,y)=>y.n-x.n).map(x=>x.lin)})(),
     sisgeo:M.filter(([,,r])=>r.sisL.length).map(([id,n,r])=>{const tot=Object.entries(r.sis).filter(([t])=>!/^Vias|^Imóveis/.test(t)).reduce((s,[,v])=>s+v,0);return[munBtn(n,id),fmt(tot),esc(TIPOS_SIS.filter(t=>r.sis[t]).map(t=>t+' '+r.sis[t]).join(' · ')),dmhm(r.sisL[r.sisL.length-1]._t)]}),
     resp:M.flatMap(([id,n,r])=>r.resp.map(l=>{const e=l.extra||{};return[munBtn(n,id),esc(e.categoria||''),esc(e.status||''),esc(l.texto||''),esc(e.quantidade||''),esc(l.orgao||''),dmhm(l._t)]})),
     imp:M.flatMap(([id,n,r])=>r.imp.map(l=>{const e=l.extra||{};return[munBtn(n,id),e.url?`<a href="${esc(e.url)}" target="_blank" rel="noopener">${esc(l.texto||e.url)}</a>`:esc(l.texto||''),esc(e.veiculo||''),dmhm(l._t)]}))};
@@ -647,7 +627,7 @@ function desenharMonit(R){
   $('m-energia').innerHTML=(tUlt&&velho(tUlt)?`<p class="aviso-velho">⚠️ A informação mais recente da CGREE é de <b>${quandoTxt(tUlt)}</b>. Os números mostram a situação daquele momento, não a de agora. Para atualizar, a CGREE envia uma nova extração (municípios já normalizados entram com 0).</p>`:'')
     +(X.estado.length?`<p style="margin:0 0 10px">Total no estado: ${X.estado.map(e=>`<b>${esc(e.d)} ${fmt(e.v)}</b>`).join(' · ')} <span class="dica">UCs sem energia · ${esc([...new Set(X.estado.map(e=>e.fonte).filter(Boolean))].join(', ')||'CGREE')} · ${quandoTxt(X.estado.reduce((a,e)=>e.t>a?e.t:a,X.estado[0].t))}</span></p>`:'')
     +tabela(['Município','Sem energia (última leitura)','% das UCs','Por distribuidora','Maior no período','Leitura','Observação'],X.energia,'Sem dados de energia no recorte.');
-  $('m-sisgeo').innerHTML=tabela(['Município','Total','Por tipo','Última','Fonte'],[...X.sisgeoBase,...X.sisgeo.map(l=>[...l,'lançado pelo CESTAD/FE-SEDEC'])],'Sem dados do SISGEO no recorte.');
+  $('m-sisgeo').innerHTML=tabela(['Município','Total','Por tipo','Atualizado'],X.sisgeo,'Sem dados do SISGEO no recorte.');
   $('m-resp').innerHTML=tabela(['Município','Tipo','Situação','O que','Qtde.','Órgão','Quando'],X.resp,'Nenhum deslocamento ou ajuda humanitária no recorte.');
   $('m-imp').innerHTML=tabela(['Município','Matéria ou postagem','Fonte','Quando'],X.imp,'Nenhum link de imprensa no recorte.');
 }
@@ -702,7 +682,6 @@ function relatorio(){
   <h2 class="rel-h2">Municípios por grau de impacto</h2>
   ${tab(['Município','REDEC','Grau','C1','C2','C3','C4','C5','C6','C7','C8','C9','C10','Desaloj.','Desabrig.','Óbitos','SE'],lista.map(([,a])=>[`<b>${esc(a.nome)}</b>`,a.redec,a.icr.grau?'G'+a.icr.grau:'—',...a.icr.lv.map(x=>x||'·'),fmt(a.f.desalojados),fmt(a.f.desabrigados),fmt(a.f.obitos),esc(a.u?.se||'—')]))}
   <h2 class="rel-h2">Alertas e alarmes (FE-SEDEC)</h2>${tab(['Data','Tipo','Municípios','Mensagem'],X.alertas.slice(0,20))}${X.alertas.length>20?`<p class="dica">Os 20 mais recentes; o período tem ${X.alertas.length} no total (lista completa na aba Monitoramento e alertas).</p>`:''}
-  ${X.sisgeoBase.length?`<h2 class="rel-h2">Ocorrências do SISGEO (base dos analistas)</h2>${tab(['Município','Total','Por tipo','Última','Fonte'],X.sisgeoBase)}`:''}
   ${X.rios.length?`<h2 class="rel-h2">Rios (CEMADEN-RJ)</h2>${tab(['Município','Rio · estação','Nível (m)','Atenção','Alerta','Alerta máx.','Transb./inund.','Inund. severa','Situação','Fonte','Leitura'],X.rios)}`:''}
   ${X.energia.length?`<h2 class="rel-h2">Energia elétrica (CGREE)</h2>${X.estado.length?`<p>Total no estado: ${X.estado.map(e=>esc(e.d)+' '+fmt(e.v)).join(' · ')} UCs sem energia.</p>`:''}${tab(['Município','Sem energia (última leitura)','% das UCs','Por distribuidora','Maior no período','Leitura','Observação'],X.energia)}`:''}
   ${X.resp.length?`<h2 class="rel-h2">Deslocamentos e ajuda humanitária</h2>${tab(['Município','Tipo','Situação','O que','Qtde.','Órgão','Quando'],X.resp)}`:''}
@@ -733,7 +712,7 @@ async function criarMapa(){
   const enq=L.control({position:'topleft'});enq.onAdd=()=>{const d=L.DomUtil.create('div','leaflet-bar'),a=L.DomUtil.create('a','botao-enquadrar',d);a.href='#';a.title='Enquadrar o estado do RJ';a.setAttribute('role','button');a.innerHTML='<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>';L.DomEvent.disableClickPropagation(d);L.DomEvent.on(a,'click',e=>{L.DomEvent.preventDefault(e);mapa.fitBounds(limites,{padding:[8,8]})});return d};enq.addTo(mapa);
   let enq0=false;new ResizeObserver(()=>{mapa.invalidateSize();if(!enq0&&$('mapa').clientHeight){enq0=true;mapa.fitBounds(limites,{padding:[8,8]})}}).observe($('mapa'));
 }
-function pintarMapa(A,{ms,os,sg}){
+function pintarMapa(A,{ms,os}){
   const val={},rot={indice:['Grau de impacto (ICR)','grau'],pessoas:['Desalojados + desabrigados','pessoas'],ocorr:['Ocorrências informadas','ocorrências']}[F.mapa];
   for(const id in A){const a=A[id];val[id]=F.mapa==='indice'?a.icr.grau:F.mapa==='pessoas'?a.f.desalojados+a.f.desabrigados:a.oc.length}
   const vs=Object.values(val),cl=F.mapa==='indice'?[]:classesPara(vs),maior=Math.max(0,...vs);
@@ -742,24 +721,22 @@ function pintarMapa(A,{ms,os,sg}){
     l.setStyle({fillColor:F.mapa==='indice'?corG(id):cor(v,cl),weight:sel?2.5:.9,color:sel?css('--texto'):css('--limite-mun')});
     const a=A[id];l.bindTooltip(`<b>${esc(l.feature.properties.name)}</b><br>`+(F.mapa==='indice'?(a?(a.icr.grau?'Grau '+a.icr.grau+' – '+['','moderado','alto','muito alto'][a.icr.grau]+' impacto':a.afetado?'Afetado, sem enquadramento':'Monitorado, sem registro de impacto')+`<br>${a.icr.cont[Math.max(0,a.icr.grau-1)]}/10 critérios`+(a.icr.seG3?' · SE/ECP':''):'Sem registro'):`${fmt(v)} ${rot[1]}`)+(a&&a.u?`<br>${a.pend} ocorrência(s) em aberto no boletim`:'')+(a&&a.al.length?`<br>🚨 ${a.al.length} alerta(s) ou alarme(s)`:''),{sticky:true,className:'dica-mapa'})});
   pontos.clearLayers();vtrs.clearLayers();
-  if(F.pontos)for(const x of sg||[]){const la=num(x.lat),lo=num(x.lon);if(!la||!lo)continue;const at=/atendida|encerrad|fechad/i.test(x.sit||'');
-    L.circleMarker([la,lo],{radius:5.5,color:'#fff',weight:1.2,fillColor:SG_COR[SG_GRUPO(x.classe)],fillOpacity:at?.45:.95}).bindTooltip(`<b>${esc(x.classe)}</b> · SISGEO<br>${esc(x.mun)} · ${esc(dmhm(x._t))}<br>${esc(x.end)}<br><small>${esc(x.sit||'')}${x.vit?' · '+x.vit+' vítima(s)':''}</small>`,{className:'dica-mapa'}).addTo(pontos)}
   if(F.pontos)for(const o of os){const la=num(o.lat),lo=num(o.lon);if(!la||!lo)continue;const at=!o._aberto;
     L.circleMarker([la,lo],{radius:at?5:7,color:'#fff',weight:1.5,fillColor:corGrav(o.gravidade),fillOpacity:at?.35:.95}).bindTooltip(`<b>${esc(o.tipo||'Ocorrência')}</b> · ${esc(o.gravidade||'sem gravidade')} · ${esc(o.status)}<br>${esc(o.municipio)}${o.bairro?' – '+esc(o.bairro):''}<br>${esc(o.descricao)}`,{className:'dica-mapa'}).addTo(pontos)}
   if(F.vtr)for(const m of ms){const la=num(m.lat),lo=num(m.lon);if(!la||!lo||m.status==='Encerrada')continue;
     L.marker([la,lo],{icon:L.divIcon({className:'',html:`<span class="vtr">${esc(m.vtr||'VTR')}</span>`,iconSize:[0,0]}),zIndexOffset:1000}).bindTooltip(`<b>REDEC ${esc(m.redec)} · ${esc(m.vtr)}</b><br>${esc(m.equipe)}<br>${esc(m.situacao_atual)}<br><small>Atualização ${esc(hora(m.hora_atualizacao))} · ${esc(dataBR(dataISO(m.data)))}</small>`,{className:'dica-mapa'}).addTo(vtrs)}
   legenda?.remove();legenda=L.control({position:'bottomright'});
-  legenda.onAdd=()=>{const d=L.DomUtil.create('div','legenda-mapa');d.innerHTML=`<b>${rot[0]}</b>`+(F.mapa==='indice'?`<div><i style="background:${css('--seq-0')}"></i>Sem registro</div><div><i style="background:${css('--seq-1')}"></i>Afetado, sem enquadramento</div><div><i style="background:${css('--seq-2')}"></i>Grau 1 – moderado</div><div><i style="background:${css('--seq-4')}"></i>Grau 2 – alto</div><div><i style="background:${css('--seq-6')}"></i>Grau 3 – muito alto</div><small>Matriz ICR · PLANCON Chuvas Intensas 2026/2027</small>`:`<div><i style="background:${css('--seq-0')}"></i>0</div>`)+cl.map((c,i)=>{const ate=c.max===Infinity?maior:c.max;return`<div><i style="background:${corClasse(i,cl.length)}"></i>${c.min===ate?fmt(c.min):fmt(c.min)+'–'+fmt(ate)}</div>`}).join('')+(F.pontos?`<b style="margin-top:6px">Ocorrências</b><div><i class="pt" style="background:${css('--critico')}"></i>Alta</div><div><i class="pt" style="background:${css('--acento')}"></i>Média</div><div><i class="pt" style="background:${css('--atencao')}"></i>Baixa</div><small>esmaecido = atendida ou de boletim anterior</small><b style="margin-top:6px">SISGEO</b><div><i class="pt" style="background:${SG_COR.agua}"></i>Alagamento e inundação</div><div><i class="pt" style="background:${SG_COR.massa}"></i>Deslizamento e desabamento</div><div><i class="pt" style="background:${SG_COR.arvore}"></i>Queda de árvore</div>`:'');return d};
+  legenda.onAdd=()=>{const d=L.DomUtil.create('div','legenda-mapa');d.innerHTML=`<b>${rot[0]}</b>`+(F.mapa==='indice'?`<div><i style="background:${css('--seq-0')}"></i>Sem registro</div><div><i style="background:${css('--seq-1')}"></i>Afetado, sem enquadramento</div><div><i style="background:${css('--seq-2')}"></i>Grau 1 – moderado</div><div><i style="background:${css('--seq-4')}"></i>Grau 2 – alto</div><div><i style="background:${css('--seq-6')}"></i>Grau 3 – muito alto</div><small>Matriz ICR · PLANCON Chuvas Intensas 2026/2027</small>`:`<div><i style="background:${css('--seq-0')}"></i>0</div>`)+cl.map((c,i)=>{const ate=c.max===Infinity?maior:c.max;return`<div><i style="background:${corClasse(i,cl.length)}"></i>${c.min===ate?fmt(c.min):fmt(c.min)+'–'+fmt(ate)}</div>`}).join('')+(F.pontos?`<b style="margin-top:6px">Ocorrências</b><div><i class="pt" style="background:${css('--critico')}"></i>Alta</div><div><i class="pt" style="background:${css('--acento')}"></i>Média</div><div><i class="pt" style="background:${css('--atencao')}"></i>Baixa</div><small>esmaecido = atendida ou de boletim anterior</small>`:'');return d};
   legenda.addTo(mapa);
 }
 
 /* ---------- blocos ---------- */
 // cada cartão leva à tabela que explica o número
 const KPI_IR={'Missões ativas':['equipes','Ver equipes e missões'],'Municípios afetados':['municipios','Ver municípios'],'Desabrigados':['municipios','Ver por município'],'Desalojados':['municipios','Ver por município'],'Óbitos':['municipios','Ver por município'],
-  'Grau ICR (G3 · G2 · G1)':['icr','Ver Matriz ICR'],'Indicador de NR (escala)':['icr','Ver indicador'],'Ocorrências em aberto':['oc-aberto','Ver ocorrências em aberto'],'Alertas e alarmes':['alertas','Ver mensagens'],'Ocorrências SISGEO':['sisgeo','Ver ocorrências'],'Rios em alerta':['rios','Ver rios'],'Sem energia':['energia','Ver energia']};
+  'Grau ICR (G3 · G2 · G1)':['icr','Ver Matriz ICR'],'Indicador de NR (escala)':['icr','Ver indicador'],'Ocorrências em aberto':['oc-aberto','Ver ocorrências em aberto'],'Alertas e alarmes':['alertas','Ver mensagens'],'Rios em alerta':['rios','Ver rios'],'Sem energia':['energia','Ver energia']};
 const kpi=(r,v,s,c='')=>{const ir=KPI_IR[r];return ir?`<button type="button" class="kpi kpi--link ${c}" data-kpi="${ir[0]}"><div class="kpi__rotulo">${r}</div><div class="kpi__valor">${v}</div><div class="kpi__sub">${s}</div><div class="kpi__ver">${ir[1]} →</div></button>`:`<div class="kpi ${c}"><div class="kpi__rotulo">${r}</div><div class="kpi__valor">${v}</div><div class="kpi__sub">${s}</div></div>`};
 function irKpi(k){
-  const alvo={equipes:['equipes','equipes'],municipios:['ocorrencias','t-mun'],icr:['indice','nr-box'],'oc-aberto':['ocorrencias','t-oc'],alertas:['monit','m-alertas-card'],sisgeo:['ocorrencias','t-sg'],rios:['monit','m-rios'],energia:['monit','m-energia']}[k];if(!alvo)return;
+  const alvo={equipes:['equipes','equipes'],municipios:['ocorrencias','t-mun'],icr:['indice','nr-box'],'oc-aberto':['ocorrencias','t-oc'],alertas:['monit','m-alertas-card'],rios:['monit','m-rios'],energia:['monit','m-energia']}[k];if(!alvo)return;
   if(k==='oc-aberto'){F.oc='Pendente';$('f-oc').value='Pendente';desenhar()}
   irAba(alvo[0]);setTimeout(()=>{const el=$(alvo[1]);(el.closest('.cartao')||el).scrollIntoView({behavior:'smooth',block:'start'})},60)}
 function seChip(se){if(!se)return'<span class="chip chip--neutro">não informado</span>';if(/n[ií]vel\s*(ii|2)\b/i.test(se))return'<span class="chip chip--critico">SE Nível II</span>';if(/n[ií]vel/i.test(se))return'<span class="chip chip--atencao">SE Nível I</span>';if(/avalia/i.test(se))return'<span class="chip chip--atencao">Em avaliação</span>';return`<span class="chip chip--neutro">${esc(se)}</span>`}
@@ -782,16 +759,13 @@ function desenhar(){
   const pend=osSel.filter(o=>o._aberto),pendA=pend.filter(o=>o.gravidade==='Alta').length;
   const ativas=msSel.filter(m=>m.status==='Ativa'),infs=msSel.filter(m=>m.tipo==='Informe');
   $('kpis').innerHTML=kpi('Missões ativas',fmt(ativas.length),`${fmt(msSel.length-infs.length)} no período · ${fmt(infs.length)} informe(s) de município`,'kpi--destaque')+kpi('Municípios afetados',fmt(lista.length),`em ${new Set(lista.map(a=>a.redec)).size} REDEC(s)`)+kpi('Desabrigados',fmt(soma('desabrigados')),'último boletim de cada município')+kpi('Desalojados',fmt(soma('desalojados')),'último boletim de cada município')+kpi('Óbitos',fmt(soma('obitos')),'informados em campo',soma('obitos')?'kpi--critico':'')+kpi('Grau ICR (G3 · G2 · G1)',[3,2,1].map(g=>lista.filter(a=>a.icr.grau===g).length).join(' · '),`${fmt(lista.filter(a=>a.icr.seG3).length)} com SE/ECP informada`,lista.some(a=>a.icr.grau===3)?'kpi--critico':'kpi--destaque')+(()=>{const n=indicadorNR(Object.values(A));return kpi('Indicador de NR (escala)',n.nr?'NR '+n.nr:'—',n.nr?NR_NOME[n.nr]+' · só um dos indicadores':'abaixo dos indicadores de NR 2')})()+kpi('Ocorrências em aberto',fmt(pend.length),`${fmt(pendA)} de maior impacto · conforme o último boletim`,pendA?'kpi--critico':'')
-    +(()=>{const sgK=sel?R.sg.filter(x=>x._id===sel):R.sg,c=k=>sgK.filter(x=>SG_GRUPO(x.classe)===k).length;
-      return kpi('Ocorrências SISGEO',fmt(sgK.length),sgK.length?`${c('agua')} alagamento/inundação · ${c('massa')} deslizamento/desabamento · ${c('arvore')} árvore`:'base dos analistas · nada no recorte',sgK.some(x=>x.classe==='Inundação'||x.classe==='Deslizamento')?'kpi--critico':sgK.length?'kpi--destaque':'')})()
     +kpi('Alertas e alarmes',fmt(alSel.length),alSel.length?['SMS (IDAP)','Sirenes','Cell Broadcast'].map(t=>[t,alSel.filter(x=>x.tipo===t).length]).filter(x=>x[1]).map(x=>x[1]+' '+(x[0]==='SMS (IDAP)'?'SMS':x[0]==='Sirenes'?'acionamento(s) de sirene'+(()=>{const n=alSel.filter(y=>y.tipo==='Sirenes').reduce((q,y)=>q+(qtdSirenes(y)||0),0);return n?' ('+n+' sirenes/estações)':''})():'cell broadcast')).join(' · '):'FE-SEDEC · nenhum no recorte',alSel.some(x=>x.grau===3)?'kpi--critico':alSel.length?'kpi--destaque':'')
     +(()=>{const rr=resumoL(lsSel),ult=Object.values(rr.rios).map(s=>s[s.length-1]),emA=ult.filter(l=>(situacaoRio(l)||{}).nivel>=2).length,emT=ult.filter(l=>(situacaoRio(l)||{}).nivel>=4).length;
       const ultE=Object.values(A).filter(a=>a.r.energia.length&&(!sel||a===A[sel])).map(a=>a.r.energia[a.r.energia.length-1]);const sem=ultE.reduce((s2,l)=>s2+(vnum(l.valor)||0),0),tE=ultE.reduce((m,l)=>l._t>m?l._t:m,0);
       return kpi('Rios em alerta',ult.length?fmt(emA)+' de '+fmt(ult.length):'—',ult.length?(emT?emT+' na cota de transbordamento ou inundação':'nenhum na cota de transbordamento ou inundação')+' · última leitura de cada estação':'sem leituras de rio no período',emT?'kpi--critico':emA?'kpi--destaque':'')
         +kpi('Sem energia',ultE.length?fmt(sem):'—',ultE.length?'UCs na última leitura de cada município · '+(velho(tE)?'⚠️ ':'')+'informação '+idade(tE):'sem dados da CGREE no período',sem&&!velho(tE)?'kpi--destaque':'')})();
   // mapa
-  const sgSel=sel?R.sg.filter(x=>x._id===sel):R.sg;
-  pintarMapa(A,{ms:msSel,os:osSel,sg:sgSel});
+  pintarMapa(A,{ms:msSel,os:osSel});
   // ranking
   const rk=Object.entries(A).filter(([,a])=>a.afetado||a.icr.grau).sort((a,b)=>b[1].indice-a[1].indice||(b[1].f.desalojados+b[1].f.desabrigados)-(a[1].f.desalojados+a[1].f.desabrigados));
   $('rank').innerHTML=rk.length?rk.map(([id,a],i)=>{const f=[],I=a.icr;f.push(...I.lv.map((x,j)=>x?`<span class="chip ${x===3?'chip--critico':x===2?'chip--atencao':'chip--neutro'}" title="${esc(CRIT[j]+': '+I.why[j])}">C${j+1}·${x}</span>`:'').filter(Boolean));if(I.seG3)f.push('<span class="chip chip--critico">SE/ECP</span>');if(a.f.obitos)f.push(`<span class="chip chip--critico">${fmt(a.f.obitos)} óbito(s)</span>`);if(a.f.desaparecidos)f.push(`<span class="chip chip--critico">${fmt(a.f.desaparecidos)} desaparecido(s)</span>`);if(a.f.feridos)f.push(`<span class="chip chip--atencao">${fmt(a.f.feridos)} ferido(s)</span>`);if(a.f.isolamento)f.push(`<span class="chip chip--critico">${a.f.isolamento} isolamento(s)</span>`);if(a.f.alta)f.push(`<span class="chip chip--atencao chip--longo" title="Ocorrências de maior impacto (deslizamento, via interditada, desabamento, inundação, enxurrada) que ainda não estavam atendidas no momento desse boletim">${a.f.alta} de maior impacto <span class="obs">(ainda em aberto no momento do boletim)</span></span>`);if(a.f.desabrigados)f.push(`<span class="chip chip--neutro">${fmt(a.f.desabrigados)} desabrig.</span>`);if(a.f.desalojados)f.push(`<span class="chip chip--neutro">${fmt(a.f.desalojados)} desaloj.</span>`);
@@ -815,9 +789,6 @@ function desenhar(){
   desenharICR(sel&&A[sel]?{[sel]:A[sel]}:Object.fromEntries(Object.entries(A).filter(([,a])=>a.afetado||a.icr.grau)));
   $('ficha').innerHTML=sel?fichaHTML(sel,A,R):'';
   desenharMonit(R,A);
-  const sgT=(sel?R.sg.filter(x=>x._id===sel):R.sg).slice().sort((x,y)=>y._t-x._t),erroSg=(DADOS.sisgeo||[]).find(x=>x&&x.erro);
-  $('t-sg').innerHTML=tabela(['Data','REDEC','Município','Tipo','Subtipo','Endereço','Situação','Vítimas','Coordenadas'],sgT.slice(0,400).map(x=>[dmhm(x._t),esc(x.redec),munBtn(x.mun,x._id),`<span class="chip" style="color:${SG_COR[SG_GRUPO(x.classe)]};background:color-mix(in srgb,${SG_COR[SG_GRUPO(x.classe)]} 12%,transparent)">${esc(x.classe)}</span>`,esc(x.sub),esc(x.end),esc(x.sit),x.vit?fmt(x.vit):'—',x.lat&&x.lon?`<a class="coord" href="https://www.google.com/maps?q=${x.lat},${x.lon}" target="_blank" rel="noopener">${(+x.lat).toFixed(4)}, ${(+x.lon).toFixed(4)}</a>`:'—']),erroSg?'Não foi possível ler a aba SISGEO_CHUVAS ('+esc(erroSg.erro)+').':'Nenhuma ocorrência desses tipos no recorte.');
-  $('t-sg-nota').textContent=`base dos analistas · ${sgT.length} no recorte${sgT.length>400?' (mostrando 400)':''} · alagamento, inundação, deslizamento, desabamento e árvores`;
   ULT={R,A};
   $('t-mun').innerHTML=lista.length?lista.slice().sort((a,b)=>b.indice-a.indice).map(a=>{const u=a.u||{};return`<tr><td><b>${esc(a.nome)}</b>${u.bairro?'<br><span class="dica">'+esc(u.bairro)+'</span>':''}</td><td>${esc(a.redec)}</td><td>${esc(dataBR(dataISO(u.data)))} ${esc(hora(u._m?.hora_atualizacao))}</td><td class="num">${fmt(a.f.desalojados)}</td><td class="num">${fmt(a.f.desabrigados)}</td><td class="num">${fmt(a.f.obitos)}</td><td class="num">${fmt(num(u.pontos_apoio))} / ${fmt(num(u.abrigos))}</td><td>${seChip(u.se)}</td><td>${esc(u.ajuda||'—')}</td><td>${esc(u.fonte||'—')}</td></tr>`}).join(''):'<tr><td colspan="10"><div class="vazio">Sem boletins de municípios no recorte.</div></td></tr>';
 }
