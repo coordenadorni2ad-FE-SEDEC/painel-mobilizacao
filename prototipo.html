@@ -496,6 +496,7 @@ function cartoesAntigos(msSel,us,R){
 }
 /* ---------- protótipo: aba Equipes, missões e informes por município ---------- */
 const EQ={ver:'',enc:false,todos:false,abertos:{}};
+const RESP_CURSO=/\b(apoio|limpeza|desobstru|remo[cç][aã]o|retirada|vistoria|distribui|entrega|bombeamento|escoramento|evacua|atendimento|em andamento|em execu|realizando|iniciad|in[ií]cio d)/i;
 const qmEq=m=>dataISO(m.data)+' '+(hora(m.hora_atualizacao)||'00:00');
 function linhaMun(g){const ids=new Set(g.L.map(m=>String(m.missao_id))),out=[],vistos=new Set();
   for(const l of DADOS.linha_tempo||[])if(ids.has(String(l.missao_id))&&l.texto)out.push([dataISO(l.data)+' '+(hora(l.hora)||'00:00'),String(l.texto)]);
@@ -505,12 +506,12 @@ function linhaMun(g){const ids=new Set(g.L.map(m=>String(m.missao_id))),out=[],v
   return out.filter(([k,t])=>{const c=k.slice(0,16)+norm(t).slice(0,60);if(vistos.has(c)||vistos.has(norm(t).slice(0,60)))return false;vistos.add(c);vistos.add(norm(t).slice(0,60));return true}).slice(0,12)
     .map(([k,t])=>`<li><b>${dias.size>1?esc(dataBR(k.slice(0,10)).slice(0,5))+' ':''}${esc(k.slice(11,16))}</b>${esc(t)}</li>`).join('')}
 function chipsEq(g){const a=g.a,f=a.f||{},c=[],G=a.icr?.grau||0;
-  if(G>=2)c.push(['GRAU '+G+' ICR','critico']);
+  if(G>=2)c.push(['GRAU '+G+' ICR'+(a.u&&a.u.data?' · '+dataBR(dataISO(a.u.data)).slice(0,5):''),'critico']);
   if(f.obitos)c.push([fmt(f.obitos)+' ÓBITO(S)','critico']);if(f.desaparecidos)c.push([fmt(f.desaparecidos)+' DESAPARECIDO(S)','critico']);
   if(f.isolamento)c.push(['ISOLAMENTO','critico']);
   [...new Set((a.oc||[]).filter(o=>o._aberto&&o.gravidade==='Alta'&&o.tipo!=='Isolamento').map(o=>String(o.tipo||'').toUpperCase()).filter(Boolean))].slice(0,2).forEach(t=>c.push([t,'critico']));
   if(f.desalojados)c.push([fmt(f.desalojados)+' DESALOJADOS','atencao']);if(f.desabrigados)c.push([fmt(f.desabrigados)+' DESABRIGADOS','atencao']);
-  if(g.ativa)c.push(['EQUIPE EM CAMPO','ok']);
+  if(g.ativa)c.push(['EQUIPE EM CAMPO','ok']);else if(g.resp)c.push(['RESPOSTA EM CURSO','ok']);
   if(!c.length&&g.faixa==='a')c.push(['MONITORANDO','atencao']);
   return c.slice(0,3).map(([t,k])=>`<span class="chip chip--${k}">${esc(t)}</span>`).join('')}
 function cartaoMun(g,rot){const n=g.L.length,u=g.ult,bol=u.boletim||(PUBLICO||PERFIL?.perfil==='PAINEL'?'':(DADOS.municipios.find(x=>String(x.missao_id)===String(u.missao_id)&&x.texto_original)||{}).texto_original||'');
@@ -529,8 +530,11 @@ function desenharEquipes(msSel,us,A,R){const el=$('equipes');
     // Prioridade: grau 2 ou 3 da Matriz ICR, ocorrência de maior impacto ou isolamento em aberto, óbito ou desaparecido
     const prio=G>=2||(f.alta||0)>0||(f.isolamento||0)>0||(f.obitos||0)>0||(f.desaparecidos||0)>0;
     const enc=!prio&&!ativa&&ult.tipo!=='Informe'&&ult.status==='Encerrada';
-    const and=!prio&&!enc&&(!!ativa||(a.pend||0)>0||G>=1||/monitor|acompanh|aguard/i.test(ult.situacao_atual||''));
-    return{id,nome:NOME_POR_ID[id]||ult.destino,redec:MUN_REDEC[norm(NOME_POR_ID[id]||'')]||ult.redec,L,ult,a,ativa,faixa:prio?'p':enc?'e':and?'a':'r',t:qmEq(ult),peso:G*100+(f.obitos||0)*50+(f.alta||0)*10+(f.isolamento||0)*10+(f.desalojados||0)+(f.desabrigados||0)}});
+    // resposta em curso: o último fato do município fala de ação em andamento (apoio, limpeza, desobstrução…), sem dizer que terminou
+    const ultFato=[String(ult.situacao_atual||''),...(DADOS.linha_tempo||[]).filter(l=>String(l.missao_id)===String(ult.missao_id)).sort((x,y)=>(dataISO(y.data)+hora(y.hora)).localeCompare(dataISO(x.data)+hora(x.hora))).slice(0,1).map(l=>String(l.texto||''))].join(' ');
+    const resp=!ativa&&RESP_CURSO.test(ultFato)&&!/conclu[ií]d|finaliz|encerrad|sem novidade/i.test(ultFato);
+    const and=!prio&&!enc&&(!!ativa||resp||(a.pend||0)>0||G>=1||/monitor|acompanh|aguard/i.test(ult.situacao_atual||''));
+    return{id,nome:NOME_POR_ID[id]||ult.destino,redec:MUN_REDEC[norm(NOME_POR_ID[id]||'')]||ult.redec,L,ult,a,ativa,resp,faixa:prio?'p':enc?'e':and?'a':'r',t:qmEq(ult),peso:G*100+(f.obitos||0)*50+(f.alta||0)*10+(f.isolamento||0)*10+(f.desalojados||0)+(f.desabrigados||0)}});
   const por=k=>grupos.filter(g=>g.faixa===k).sort((a,b)=>k==='p'?b.peso-a.peso||b.t.localeCompare(a.t):b.t.localeCompare(a.t));
   const P=por('p'),An=por('a'),Ro=por('r'),En=por('e');
   const hoje=document.querySelector('#f-periodo [aria-pressed=true]')?.dataset.p==='1',rot=hoje?'hoje':'no período';
@@ -538,7 +542,7 @@ function desenharEquipes(msSel,us,A,R){const el=$('equipes');
   const ver=k=>!EQ.ver||EQ.ver===k;
   const faixa=(k,tit,G,lista)=>ver(k)?`<section class="eq-faixa f-${k}"><h3>${tit} (${G.length})</h3>${G.length?(lista?listaMun(G):G.map(g=>cartaoMun(g,rot)).join('')):'<div class="vazio">Nenhum município.</div>'}</section>`:'';
   el.innerHTML=grupos.length?`<div class="eq-tiles">${tile('p',P.length,'Prioridade')}${tile('a',An.length,'Em andamento')}${tile('r',Ro.length,'Rotina / sem ocorrência')}${tile('e',En.length,'Encerradas'+(EQ.enc?'':' (ocultas)'))}</div>
-  <p class="eq-leg"><span class="f-p"><i></i>Prioridade: grau 2 ou 3 da Matriz ICR, ocorrência de maior impacto ou isolamento em aberto, óbito ou desaparecido</span><span class="f-a"><i></i>Em andamento: equipe em campo, ocorrências em aberto ou monitoramento</span><span class="f-r"><i></i>Rotina / sem ocorrência</span></p>
+  <p class="eq-leg"><span class="f-p"><i></i>Prioridade: grau 2 ou 3 da Matriz ICR, ocorrência de maior impacto ou isolamento em aberto, óbito ou desaparecido</span><span class="f-a"><i></i>Em andamento: equipe em campo, resposta em curso, ocorrências em aberto ou monitoramento</span><span class="f-r"><i></i>Rotina / sem ocorrência</span></p>
   <div class="eq-faixas">${faixa('p','Prioridade',P)}${faixa('a','Em andamento',An)}${faixa('r','Rotina e sem ocorrência',Ro,true)}</div>
   ${En.length?(EQ.enc||EQ.ver==='e'?`<section class="eq-faixa f-e" style="margin-top:18px"><h3>Missões encerradas (${En.length})</h3>${listaMun(En)}<p style="margin:8px 0 0"><button class="eq-link" data-eq-enc>Ocultar encerradas</button></p></section>`
     :`<div class="eq-rod">${En.length} ${En.length>1?'missões encerradas ocultas':'missão encerrada oculta'} (${esc(En.map(g=>g.nome).join(', '))}) · <button class="eq-link" data-eq-enc>Mostrar encerradas</button></div>`):''}
