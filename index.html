@@ -348,8 +348,10 @@ const F={periodo:7,de:'',ate:'',das:'',as:'',redec:'',status:'',oc:'',mun:null,m
 /* link vindo do app: #fonte=<url>&cod=<código> liga o painel sem digitar nada */
 (()=>{try{const q=new URLSearchParams(location.hash.slice(1)),u=q.get('fonte'),c=q.get('cod');if(u&&c){ls.set('mob-fonte',{url:u,cod:c});history.replaceState(null,'',location.pathname+location.search)}}catch(_){}})();
 /* Fonte padrão: quem abre o endereço já vê os dados (código PAINEL, só leitura). */
-const FONTE_PADRAO={url:'https://script.google.com/macros/s/AKfycbxox6MSPYiMC3fGKv_7HWF0bZO-G1hkg7CRP10dSKO282K13sKuA8HY8LL3hgKt5-Hq/exec',cod:'EGUE9XWF'};
-let PERFIL=null,CFG=ls.get('mob-fonte',{url:'',cod:''}),PUBLICO=false;if(!CFG.url||!CFG.cod){CFG=Object.assign({},FONTE_PADRAO);PUBLICO=true}
+const FONTE_PADRAO={url:'https://script.google.com/macros/s/AKfycbzUDP91jDyfxb6Uhss6pVszn2OYXdoN8oaThBvcBqp6TXcorWzsRKSj1MrepRvOIbIo/exec',cod:'QLTCVSUN'};
+let PERFIL=null,CFG=ls.get('mob-fonte',{url:'',cod:''}),PUBLICO=false;
+// endereço antigo da planilha (até 03/12/2026): passa para o atual; se o código não valer lá, o painel volta para a visão pública
+if(/AKfycbxox6MSPYiMC3fGKv_7HWF0bZO/.test(CFG.url||'')){CFG.url=FONTE_PADRAO.url;ls.set('mob-fonte',CFG)}if(!CFG.url||!CFG.cod){CFG=Object.assign({},FONTE_PADRAO);PUBLICO=true}
 
 /* ---------- dados de demonstração (fictícios) ---------- */
 function demoDados(){
